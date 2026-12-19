@@ -30,4 +30,4 @@ Radicchio:'Trapianto estivo (giugno-agosto) per raccolte autunnali e invernali. 
 Fragola:'Perenne: tienila in un\'area fuori dalla rotazione e rinnova l\'impianto ogni 2-3 anni.',Carciofo:'Perenne per 3-4 anni: area dedicata fuori dalla rotazione.',Asparago:'Perenne per oltre 10 anni: raccolta dal terzo anno. Area dedicata fuori dalla rotazione.'};
 
 // Tipi di registrazione del registro di campo: [nome, unità]
-export const TYPES={irr:['Irrigazione','L'],fert:['Fertirrigazione','L'],racc:['Raccolto','kg'],vend:['Vendita','€'],tratt:['Trattamento',''],oss:['Osservazione','']};
+export const TYPES={irr:['Irrigazione','L'],fert:['Fertirrigazione','L'],racc:['Raccolto','kg'],vend:['Vendita','€'],scarto:['Scarto','kg'],tratt:['Trattamento',''],oss:['Osservazione','']};

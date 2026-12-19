@@ -105,3 +105,15 @@ main section{display:none;padding-bottom:48px}main section.on{display:block}
 .lowzoom .zonelbl{font-size:11px}
 /* Pulsanti "+" alle estremità delle serie di aiuole */
 .plusbtn{background:#e8643c;color:#fff;border:3px solid #fff;border-radius:50%;font:700 24px/28px sans-serif;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+
+/* Scheda Produzione: grafico dei kg per settimana */
+.wkchart{display:flex;gap:6px;height:160px}
+.wkax{display:flex;flex-direction:column;justify-content:space-between;font-size:12px;color:var(--mut);text-align:end;flex:none}
+.wkbars{flex:1;display:flex;align-items:flex-end;gap:2px;border-bottom:1px solid var(--line);background:repeating-linear-gradient(to top,transparent 0 39px,color-mix(in srgb,var(--line) 60%,transparent) 39px 40px)}
+.wk{flex:1;position:relative;height:100%;min-height:0;padding:0;border:0;border-radius:0;background:none;min-width:3px}
+.wk i{position:absolute;left:0;right:0;bottom:0;border-radius:4px 4px 0 0}
+.wk .e{border:2px dashed var(--ink);border-bottom:0;opacity:.55;z-index:1}
+.wk:hover .r,.wk:focus-visible .r{filter:brightness(1.2)}
+.wkmo{position:relative;height:18px;margin-left:44px;font-size:12px;color:var(--mut)}.wkmo span{position:absolute}
+.lg{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px}.lg.e{border:2px dashed var(--ink);opacity:.55}
+tr.tap{cursor:pointer}tr.tap:hover{background:color-mix(in srgb,var(--line) 40%,transparent)}

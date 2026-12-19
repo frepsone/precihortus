@@ -1,4 +1,4 @@
-// Schermata "Rotazione": tabella dei 5 blocchi per i prossimi 5 anni.
+// Tabella della rotazione (in Impostazioni): dei 5 blocchi per i prossimi 5 anni.
 import { FAM } from '../data/catalogo.js';
 import { $ } from '../util.js';
 import { BL, bedsOf, rot } from '../logic/rotazione.js';

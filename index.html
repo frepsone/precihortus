@@ -20,7 +20,7 @@
     <h1>PreciHortus</h1>
     <div class="sitebar"><label for="siteSel">Terreno</label><select id="siteSel"></select></div>
     <nav id="nav">
-      <a href="#campo">Campo</a><a href="#mappa">Mappa</a><a href="#rotazione">Rotazione</a><a href="#colture">Colture</a><a href="#calendario">Calendario</a><a href="#registro">Registro</a><a href="#impostazioni">Impostazioni</a>
+      <a href="#campo">Campo</a><a href="#mappa">Mappa</a><a href="#colture">Colture</a><a href="#calendario">Calendario</a><a href="#registro">Registro</a><a href="#produzione">Produzione</a><a href="#impostazioni">Impostazioni</a>
     </nav>
   </div>
 </header>
@@ -184,14 +184,6 @@
   <p class="muted">Tocca un elemento per vederne la scheda. Le aiuole hanno il colore della coltura presente nel giorno scelto e il bordo del gruppo di rotazione previsto. Le misure sono calcolate dal disegno: la precisione dipende da quanto è accurato.</p>
 </section>
 
-<section id="rotazione">
-  <div class="card">
-    <h2 style="font-size:28px">Rotazione a 5 blocchi</h2>
-    <p class="muted">Ogni anno ogni blocco passa alla famiglia successiva: solanacee → cucurbitacee → brassicacee → radici e bulbi → leguminose e foglia → di nuovo solanacee. Così la stessa famiglia torna sullo stesso terreno solo dopo 5 anni. I blocchi sono intercalati: l'aiuola 1 è nel blocco A, la 2 nel B e così via, quindi due aiuole vicine non hanno mai la stessa famiglia. Le colture perenni (fragola, carciofo, asparago) vanno in un'area a parte.</p>
-    <div class="scroll"><table id="rotTab"></table></div>
-  </div>
-</section>
-
 <section id="colture">
   <div class="card">
     <h2 style="font-size:28px">Aggiungi una coltura</h2>
@@ -244,10 +236,13 @@
         <option value="fert">Fertirrigazione (litri)</option>
         <option value="racc">Raccolto (kg)</option>
         <option value="vend">Vendita (€)</option>
+        <option value="scarto">Scarto (kg buttati o non vendibili)</option>
         <option value="tratt">Trattamento / lavorazione</option>
         <option value="oss">Osservazione</option>
       </select></div>
       <div><label for="lQ" id="lQL">Quantità</label><input type="number" id="lQ" step="any" inputmode="decimal"></div>
+      <div id="lCropW" hidden><label for="lCrop">Coltura</label><select id="lCrop"></select></div>
+      <div id="lKgW" hidden><label for="lKg">Kg venduti (facoltativo)</label><input type="number" id="lKg" min="0" step="any" inputmode="decimal"></div>
       <div style="flex-basis:100%"><label for="lNote">Note (EC, pH, prodotto, cliente…)</label><input id="lNote"></div>
       <div style="flex-basis:100%"><button type="button" id="lGps">📍 Aggiungi la mia posizione</button> <span id="lGpsInfo" class="muted"></span></div>
       <div style="flex:0 0 auto"><button class="pri" type="submit">Registra</button></div>
@@ -259,6 +254,20 @@
   <h2 style="font-size:24px;margin-top:20px">Ultime registrazioni</h2>
   <div id="sumArea" hidden><h2 style="font-size:24px;margin-top:18px">Per appezzamento</h2><div class="scroll"><table class="stack" id="sumAreaTab"></table></div></div>
   <div class="scroll"><table class="stack" id="lTab"></table></div>
+</section>
+
+<section id="produzione">
+  <div class="card">
+    <h2 style="font-size:28px">Produzione</h2>
+    <p class="muted" style="margin:4px 0 8px">Rese, pesi, scarti e incassi dai dati del Registro. Scegli una specie o una cultivar per vederla da sola.</p>
+    <div class="row">
+      <div><label for="prCrop">Specie</label><select id="prCrop"></select></div>
+      <div><label for="prCv">Cultivar</label><select id="prCv"></select></div>
+      <div><label for="prYear">Anno</label><select id="prYear"></select></div>
+      <div style="flex:0 0 auto"><button type="button" id="prReset">Tutte</button></div>
+    </div>
+    <div id="prOut"></div>
+  </div>
 </section>
 
 <section id="impostazioni">
@@ -290,6 +299,11 @@
       <p style="margin:6px 0"><b>iPhone (Safari):</b> tocca il pulsante Condividi (il quadrato con la freccia), poi <b>Aggiungi alla schermata Home</b>. Sull'app installata accedi con il <b>codice</b> dell'email, non con il link.</p>
       <p style="margin:6px 0"><b>Android (Chrome):</b> tocca ⋮ in alto a destra, poi <b>Installa app</b> (o <b>Aggiungi a schermata Home</b>).</p>
     </div>
+  </div>
+  <div class="card" id="rotCard">
+    <h2 style="font-size:28px">Rotazione a 5 blocchi</h2>
+    <p class="muted">Ogni anno ogni blocco passa alla famiglia successiva: solanacee → cucurbitacee → brassicacee → radici e bulbi → leguminose e foglia → di nuovo solanacee. Così la stessa famiglia torna sullo stesso terreno solo dopo 5 anni. I blocchi sono intercalati: l'aiuola 1 è nel blocco A, la 2 nel B e così via, quindi due aiuole vicine non hanno mai la stessa famiglia. Le colture perenni (fragola, carciofo, asparago) vanno in un'area a parte.</p>
+    <div class="scroll"><table id="rotTab"></table></div>
   </div>
   <div class="card" id="sitesCard">
     <h2 style="font-size:28px">Terreni</h2>

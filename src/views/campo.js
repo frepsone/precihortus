@@ -54,7 +54,7 @@ function renderBed(b) {
   ${ps.length ? '<ul>' + ps.map(x => { const nx = ops(x.t.c).map(o => [add(x.p.date, o[0]), o[1]]).find(o => o[0] >= today()); return `<li><b>${esc(x.p.crop)}${x.p.cv ? ' ' + esc(x.p.cv) : ''}</b>: in campo ${nice(x.t.field)}, raccolta ${nice(x.t.hs)} → ${nice(x.t.he)}${nx ? `<br><span class="muted">Prossima lavorazione ${nice(nx[0])}: ${esc(nx[1])}</span>` : ''}</li>`; }).join('') + '</ul>' : '<p class="muted">Nessuna coltura pianificata.</p>'}
   <div class="row"><button type="button" class="pri" id="bedAdd">Pianifica una coltura qui</button><button type="button" id="bedLog">Registra un dato</button>${S.features.some(f => f.kind === 'bed' && +f.props?.bed === b) ? '<button type="button" id="bedMap">Mostra sulla mappa</button>' : ''}</div>`;
   $('#bedAdd').onclick = () => editBed(b, $('#campoData').value || today());
-  $('#bedLog').onclick = () => { $('#lBed').value = b; location.hash = 'registro'; };
+  $('#bedLog').onclick = () => { $('#lBed').value = b; $('#lBed').dispatchEvent(new Event('input')); location.hash = 'registro'; };
   if ($('#bedMap')) $('#bedMap').onclick = () => { nav.focusBed = b; location.hash = 'mappa'; };
 }
 
