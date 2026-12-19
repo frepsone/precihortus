@@ -12,7 +12,7 @@ import { $, esc, num, uid } from '../util.js';
 import { nice, pd, today } from '../logic/date.js';
 import { BL, blockOf, rot, secOf } from '../logic/rotazione.js';
 import { activeOn } from '../logic/calendario.js';
-import { area, bedSeries, length, longestSide, longestSideAzimuth, pointInPolygon, toLonLat, toXY } from '../logic/geo.js';
+import { area, bedSeries, fillBeds, length, longestSide, longestSideAzimuth, pointInPolygon, toLonLat, toXY } from '../logic/geo.js';
 import { DTM_CREDIT, areaSlope, aspectName, lineProfile, pointElevation, slopeFactor } from '../logic/dtm.js';
 import { GPS_NOTE, accLevel, available as gpsAvailable, averagePosition, errorText, keepAwake, lastFix, makeTrack, onFix, startWatch, stopWatch, watching } from '../logic/gps.js';
 import { TYPES } from '../data/catalogo.js';
@@ -34,9 +34,10 @@ export const KINDS = {
   orchard:   { label: 'Frutteto',      shape: 'Polygon', hint: 'Disegna il contorno del frutteto; per chiudere tocca il primo punto (o premi Fine).' },
   vineyard:  { label: 'Vigneto',       shape: 'Polygon', hint: 'Disegna il contorno del vigneto; per chiudere tocca il primo punto (o premi Fine).' },
   meadow:    { label: 'Prato / pascolo', shape: 'Polygon', hint: 'Disegna il contorno del prato; per chiudere tocca il primo punto (o premi Fine).' },
+  plot:      { label: 'Perimetro dell\'orto (da riempire di aiuole)', shape: 'Polygon', hint: 'Tocca gli angoli del perimetro; per chiudere tocca il primo punto (o premi Fine). Poi scegli le misure delle aiuole.' },
   wood:      { label: 'Bosco',         shape: 'Polygon', hint: 'Disegna il contorno del bosco; per chiudere tocca il primo punto (o premi Fine).' },
 };
-const ORDER = ['wood', 'meadow', 'field', 'orchard', 'vineyard', 'sector', 'path', 'structure', 'bed', 'hedge', 'drip', 'tree', 'point']; // dal basso verso l'alto
+const ORDER = ['plot', 'wood', 'meadow', 'field', 'orchard', 'vineyard', 'sector', 'path', 'structure', 'bed', 'hedge', 'drip', 'tree', 'point']; // dal basso verso l'alto
 const ROWS = new Set(['orchard', 'vineyard']); // impianti a filari
 
 /* ---------- Colori ---------- */
@@ -65,6 +66,7 @@ function styleOf(f, selected) {
     case 'drip': return { color: '#1e88e5', weight: 3, ...sel };
     case 'tree': return { color: '#1b5e20', weight: 2, fillColor: '#43a047', fillOpacity: .5, ...sel };
     case 'point': return { color: '#ffffff', weight: 2, fillColor: '#8e24aa', fillOpacity: 1, radius: 7, ...sel };
+    case 'plot': return { color: '#ffffff', weight: 3, dashArray: '2 6', fill: false, ...sel };
     case 'field': return { color: '#f9a825', weight: 2, fillColor: '#fdd835', fillOpacity: .25, ...sel };
     case 'orchard': return { color: '#c62828', weight: 2, fillColor: '#ef9a9a', fillOpacity: .3, ...sel };
     case 'vineyard': return { color: '#6a1b9a', weight: 2, fillColor: '#ce93d8', fillOpacity: .3, ...sel };
@@ -385,10 +387,11 @@ function onCreate(e) {
   selected = f.id;
   saveFeature(f);
   renderInfo();
+  if (kind === 'plot') openFill(f.id);
 }
 
 function startDraw() {
-  closeSeries(); closeGroup();
+  closeSeries(); closeGroup(); closeFill();
   stopModes();
   const kind = $('#mapKind').value;
   drawingKind = kind;
@@ -459,7 +462,7 @@ function renderInfo() {
     <div><label for="fPlant">Distanza sulla fila (m)</label><input type="number" id="fPlant" min="0" step="0.1" value="${+f.props?.plantGap || ''}"></div>`;
   if (f.geom.type !== 'Point') h += `<div><label for="fSlope">Pendenza (%)</label><input type="number" id="fSlope" min="0" max="200" step="0.1" value="${f.props?.slope ?? ''}" placeholder="${f.kind === 'bed' && S.cfg.slope != null ? 'media: ' + S.cfg.slope : 'piano'}"></div>`;
   h += `<div style="flex:0 0 auto"><button class="pri" type="submit">Salva</button></div></form>
-  <div class="row" style="margin-top:8px"><button type="button" id="fDtm">⛰️ ${f.geom.type === 'Point' ? 'Quota' : 'Pendenza'} dal DTM della Regione</button>${f.kind === 'bed' && +f.props?.bed ? '<button type="button" id="fOpen">Apri nel piano</button>' : ''}<button type="button" id="fDel">Elimina</button></div>
+  <div class="row" style="margin-top:8px">${f.geom.type === 'Polygon' && f.kind !== 'bed' ? '<button type="button" class="pri" id="fFill">Riempi di aiuole</button>' : ''}<button type="button" id="fDtm">⛰️ ${f.geom.type === 'Point' ? 'Quota' : 'Pendenza'} dal DTM della Regione</button>${f.kind === 'bed' && +f.props?.bed ? '<button type="button" id="fOpen">Apri nel piano</button>' : ''}<button type="button" id="fDel">Elimina</button></div>
   <p class="muted" id="fDtmMsg" style="font-size:13px">${f.props?.src ? DTM_CREDIT : ''}</p>`;
   box.innerHTML = h;
   $('#fDtm').addEventListener('click', async () => {
@@ -495,6 +498,7 @@ function renderInfo() {
     selected = null; removeFeature(f.id); renderInfo();
   });
   $('#fOpen')?.addEventListener('click', () => openBed(+f.props.bed));
+  $('#fFill')?.addEventListener('click', () => openFill(f.id));
 }
 
 /* ---------- Riepilogo misure ---------- */
@@ -526,7 +530,7 @@ function fitAll() {
 
 /* ---------- Generatore di serie di aiuole ---------- */
 function openSeries() {
-  closeGroup(); stopModes(); select(null);
+  closeFill(); closeGroup(); stopModes(); select(null);
   if (gen) return;
   gen = { origin: null, marker: null, preview: L.featureGroup().addTo(map) };
   $('#sW').value = S.cfg.wid; $('#sL').value = S.cfg.len;
@@ -596,6 +600,67 @@ function createSeries() {
   map.fitBounds(L.polygon(feats.flatMap(f => L.GeoJSON.coordsToLatLngs(f.geom.coordinates[0], 0))).getBounds(), { padding: [20, 20], maxZoom: 21 });
 }
 
+/* ---------- Riempi un perimetro di aiuole ---------- */
+let fill = null; // { id, preview }
+function openFill(id) {
+  const f = featById(id); if (!f) return;
+  closeSeries(); closeGroup(); stopModes();
+  if (fill) closeFill();
+  fill = { id, preview: L.featureGroup().addTo(map) };
+  $('#fW').value = S.cfg.wid; $('#fDrip').value = 2;
+  $('#fFirst').value = nextBedNumber() || 1;
+  $('#fA').value = Math.round(longestSideAzimuth(f.geom) ?? 0) % 180;
+  $('#fZone').value = f.kind === 'plot' && f.name ? f.name : '';
+  $('#fZoneList').innerHTML = zonesOf(S.features).map(z => `<option value="${esc(z)}">`).join('');
+  $('#mapFill').hidden = false;
+  previewFill();
+  drawPlus();
+  $('#mapFill').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function closeFill() {
+  if (!fill) return;
+  map.removeLayer(fill.preview);
+  fill = null;
+  $('#mapFill').hidden = true;
+  drawPlus();
+}
+function fillParams() {
+  const n = (sel, d) => ($(sel).value === '' ? d : Math.max(0, +$(sel).value));
+  return {
+    width: Math.max(.1, n('#fW', .75)), corridor: n('#fC', .45), margin: n('#fM', .5),
+    angle: ((+$('#fA').value || 0) % 360 + 360) % 360, maxLen: n('#fMax', 0), cross: n('#fX', 1), minLen: Math.max(.5, n('#fMin', 2)),
+    first: Math.max(1, +$('#fFirst').value | 0), drip: n('#fDrip', 2), zone: $('#fZone').value.trim(),
+  };
+}
+function buildFill() {
+  const f = featById(fill.id), p = fillParams();
+  const res = f ? fillBeds(f.geom, p) : [];
+  return { p, f, beds: res.map((x, i) => ({ id: 'm_' + uid() + i, kind: 'bed', name: '', geom: { type: 'Polygon', coordinates: [x.ring] },
+    props: { bed: p.first + i, len: Math.round(x.len * 100) / 100, wid: p.width, drip: p.drip, ...(p.zone ? { zone: p.zone } : {}) } })) };
+}
+function previewFill() {
+  if (!fill) return;
+  const { p, f, beds } = buildFill();
+  fill.preview.clearLayers();
+  beds.forEach(b => L.polygon(L.GeoJSON.coordsToLatLngs(b.geom.coordinates, 1), { color: ACC, weight: 1.5, dashArray: '4 3', fillOpacity: .2, interactive: false, pmIgnore: true }).addTo(fill.preview));
+  $('#fAv').textContent = p.angle + '°';
+  if (!beds.length) { $('#fMsg').innerHTML = '<span class="warn">Con queste misure non ci sta nessuna aiuola: prova a ridurre margine, larghezza o lunghezza minima.</span>'; return; }
+  const A = beds.reduce((s, b) => s + area(b.geom), 0), tot = area(f.geom);
+  const L0 = beds.map(b => b.props.len), last = p.first + beds.length - 1;
+  const used = new Set(S.features.filter(x => x.kind === 'bed').map(x => +x.props?.bed));
+  const dup = beds.map(b => b.props.bed).filter(b => used.has(b));
+  $('#fMsg').innerHTML = `<b>${beds.length} aiuole</b> (n. ${p.first}–${last}), lunghe da ${num(Math.min(...L0), 1)} a ${num(Math.max(...L0), 1)} m · ${num(A)} m² coltivati su ${num(tot)} m² del perimetro (${num(A / tot * 100)}%) · ${num(L0.reduce((s, l) => s + l, 0) * p.drip)} m di ala gocciolante.`
+    + (last > S.cfg.beds ? ` <span class="warn">Il piano ha solo ${S.cfg.beds} aiuole: aumenta il numero in Impostazioni (almeno ${last}).</span>` : '')
+    + (dup.length ? ` <span class="warn">Sulla mappa ci sono già le aiuole ${compactNums(dup)}.</span>` : '');
+}
+function createFill() {
+  const { beds } = buildFill();
+  if (!beds.length) return;
+  closeFill();
+  saveFeatures(beds);
+  $('#mapDtmMsg').textContent = `Create ${beds.length} aiuole. Puoi modificarle tutte insieme con "Modifica in gruppo".`;
+}
+
 /* ---------- Settori senza aiuole ---------- */
 // Un settore è "vuoto" se nessuna aiuola (escluse quelle in "without") ha il centro dentro di lui
 function emptySectors(without = new Set()) {
@@ -651,7 +716,7 @@ function drawPlus() {
   if (!map) return;
   if (!plusLayer) plusLayer = L.layerGroup().addTo(map);
   plusLayer.clearLayers();
-  if (map.getZoom() < 18 || editing() || gen || grp?.placing) return;
+  if (map.getZoom() < 18 || editing() || gen || fill || grp?.placing) return;
   for (const sr of findSeries()) {
     for (const side of [-1, 1]) {
       const end = side < 0 ? sr.list[0] : sr.list.at(-1);
@@ -689,7 +754,7 @@ let grp = null; // { ids: Set, placing: bool }
 const grpBeds = () => S.features.filter(f => grp?.ids.has(f.id) && f.kind === 'bed' && f.geom.type === 'Polygon');
 
 function openGroup() {
-  closeSeries(); stopModes(); select(null);
+  closeFill(); closeSeries(); stopModes(); select(null);
   if (drawingKind) map.pm.disableDraw();
   grp = { ids: new Set(), placing: false };
   $('#mapGroup').hidden = false;
@@ -1090,6 +1155,9 @@ export function showMappa() {
     $('#mapFit').addEventListener('click', fitAll);
     $('#mapDtm').addEventListener('click', dtmAll);
     $('#mapClean').addEventListener('click', cleanSectors);
+    $('#fClose').addEventListener('click', closeFill);
+    $('#fCreate').addEventListener('click', createFill);
+    ['#fW', '#fC', '#fM', '#fA', '#fMax', '#fX', '#fMin', '#fFirst', '#fDrip'].forEach(x => $(x).addEventListener('input', previewFill));
     $('#mapSearch').addEventListener('submit', searchPlace);
     $('#mapSeriesBtn').addEventListener('click', openSeries);
     initGroup();
@@ -1111,9 +1179,10 @@ export function showMappa() {
 // Chiamata dopo ogni modifica ai dati (anche quelle arrivate dalla sincronizzazione)
 export function renderMappa() {
   if (!map) return;
+  if (fill && !featById(fill.id)) closeFill(); else if (fill) previewFill();
   if (shownSite !== S.site) { // cambiato terreno
     if (drawingKind) map.pm.disableDraw();
-    stopModes(); closeSeries(); closeGroup(); selected = null;
+    stopModes(); closeSeries(); closeGroup(); closeFill(); selected = null;
     redraw(); goToSite(); renderInfo();
     return;
   }
@@ -1129,5 +1198,6 @@ export function leaveMappa() {
   stopModes();
   closeSeries();
   closeGroup();
+  closeFill();
   redraw();
 }

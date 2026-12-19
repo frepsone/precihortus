@@ -102,6 +102,24 @@
     <p id="sMsg" class="muted"></p>
     <div class="row"><button type="button" class="pri" id="sCreate">Crea le aiuole</button><button type="button" id="sClose">Chiudi</button></div>
   </div>
+  <div class="card" id="mapFill" hidden>
+    <h2 style="font-size:26px">Riempi di aiuole</h2>
+    <p class="muted" style="margin:4px 0">Le aiuole tratteggiate in arancione sono l'anteprima: cambia le misure e guarda il risultato, poi premi <b>Crea le aiuole</b>. Il perimetro resta sulla mappa.</p>
+    <div class="row">
+      <div><label for="fW">Larghezza aiuola (m)</label><input type="number" id="fW" min="0.1" step="0.05" inputmode="decimal"></div>
+      <div><label for="fC">Camminamento tra le aiuole (m)</label><input type="number" id="fC" min="0" step="0.05" value="0.45" inputmode="decimal"></div>
+      <div><label for="fM">Distanza dal bordo (m)</label><input type="number" id="fM" min="0" step="0.1" value="0.5" inputmode="decimal"></div>
+      <div style="flex-basis:100%"><label for="fA">Orientamento della lunghezza: <span id="fAv">0°</span> (0° = nord-sud, 90° = est-ovest; proposto: come il lato più lungo)</label><input type="range" id="fA" min="0" max="179" step="1" style="padding:0"></div>
+      <div><label for="fMax">Lunghezza massima (m)</label><input type="number" id="fMax" min="0" step="0.5" inputmode="decimal" placeholder="vuoto = tutta"></div>
+      <div><label for="fX">Passaggio trasversale (m)</label><input type="number" id="fX" min="0" step="0.1" value="1" inputmode="decimal"></div>
+      <div><label for="fMin">Lunghezza minima (m)</label><input type="number" id="fMin" min="0.5" step="0.5" value="2" inputmode="decimal"></div>
+      <div><label for="fFirst">Numero della prima</label><input type="number" id="fFirst" min="1" inputmode="numeric"></div>
+      <div><label for="fDrip">Ali gocciolanti</label><input type="number" id="fDrip" min="0" max="10" inputmode="numeric"></div>
+      <div><label for="fZone">Zona (facoltativa)</label><input id="fZone" list="fZoneList" maxlength="40" placeholder="es. Precoci"><datalist id="fZoneList"></datalist></div>
+    </div>
+    <p id="fMsg" class="muted"></p>
+    <div class="row"><button type="button" class="pri" id="fCreate">Crea le aiuole</button><button type="button" id="fClose">Chiudi</button></div>
+  </div>
   <div class="card" id="mapGroup" hidden>
     <h2 style="font-size:26px">Modifica in gruppo</h2>
     <p id="gInfo" style="margin:4px 0"></p>

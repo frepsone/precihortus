@@ -105,3 +105,56 @@ export function longestSideAzimuth(g) {
   }
   return az;
 }
+
+// Aiuole rettangolari dentro un perimetro (Polygon, anche con fori).
+// width = larghezza aiuola, corridor = camminamento tra le aiuole, margin = distanza dal bordo,
+// angle = direzione della lunghezza (gradi da nord), maxLen/cross = lunghezza massima e passaggio
+// trasversale (per spezzare le aiuole troppo lunghe), minLen = lunghezza minima di un'aiuola.
+// Restituisce gli anelli [lon, lat] delle aiuole, in ordine da ovest a est (o da nord a sud), poi lungo la lunghezza.
+export function fillBeds(g, { width, corridor, margin = 0, angle, maxLen = 0, cross = 1, minLen = 1 }) {
+  if (!g || g.type !== 'Polygon') return [];
+  const o = g.coordinates[0][0];
+  const t = rad(angle), u = [Math.sin(t), Math.cos(t)], v = [Math.cos(t), -Math.sin(t)];
+  // coordinate locali: a = lungo l'aiuola, b = di traverso
+  const rings = g.coordinates.map(r => r.map(p => { const [x, y] = toXY(o, p); return [x * u[0] + y * u[1], x * v[0] + y * v[1]]; }));
+  const bs = rings.flat().map(p => p[1]);
+  const bmin = Math.min(...bs), bmax = Math.max(...bs);
+  // tratti dentro al perimetro lungo la retta b = costante
+  const scan = b => {
+    const xs = [];
+    for (const r of rings) for (let i = 1; i < r.length; i++) {
+      const [a1, b1] = r[i - 1], [a2, b2] = r[i];
+      if ((b1 > b) !== (b2 > b)) xs.push(a1 + (b - b1) * (a2 - a1) / (b2 - b1));
+    }
+    xs.sort((p, q) => p - q);
+    const out = [];
+    for (let i = 0; i + 1 < xs.length; i += 2) out.push([xs[i], xs[i + 1]]);
+    return out;
+  };
+  const inter = (A, B) => {
+    const out = [];
+    for (const [a1, a2] of A) for (const [b1, b2] of B) { const lo = Math.max(a1, b1), hi = Math.min(a2, b2); if (hi > lo) out.push([lo, hi]); }
+    return out;
+  };
+  const verts = rings.flat();
+  const beds = [];
+  const eps = 1e-6;
+  for (let b0 = bmin + margin; b0 + width <= bmax - margin + eps; b0 += width + corridor) {
+    const lo = b0 - margin + eps, hi = b0 + width + margin - eps;
+    const lines = [lo, b0, b0 + width / 2, b0 + width, hi, ...verts.map(p => p[1]).filter(b => b > lo && b < hi)];
+    let iv = scan(lines[0]);
+    for (const b of lines.slice(1)) { iv = inter(iv, scan(b)); if (!iv.length) break; }
+    for (let [a1, a2] of iv) {
+      a1 += margin; a2 -= margin;
+      while (a2 - a1 >= minLen - eps) {
+        const end = maxLen > 0 ? Math.min(a1 + maxLen, a2) : a2;
+        if (end - a1 >= minLen - eps) beds.push({ a1, a2: end, b0 });
+        a1 = end + cross;
+      }
+    }
+  }
+  // numerazione sempre da ovest verso est (o da nord verso sud se le aiuole corrono est-ovest)
+  if (Math.abs(v[0]) >= Math.abs(v[1]) ? v[0] < 0 : v[1] > 0) beds.sort((p, q) => q.b0 - p.b0 || p.a1 - q.a1);
+  const at = (a, b) => toLonLat(o, [a * u[0] + b * v[0], a * u[1] + b * v[1]]);
+  return beds.map(({ a1, a2, b0 }) => ({ ring: [at(a1, b0), at(a2, b0), at(a2, b0 + width), at(a1, b0 + width), at(a1, b0)], len: a2 - a1 }));
+}
