@@ -1,6 +1,6 @@
 // Schermata "Registro": irrigazione, fertirrigazione, raccolti, vendite, trattamenti, osservazioni.
 import { TYPES } from '../data/catalogo.js';
-import { S, save, renderAll } from '../store.js';
+import { S, addLog, removeLog } from '../store.js';
 import { $, esc, num, status, uid } from '../util.js';
 import { nice, today } from '../logic/date.js';
 import { bedArea } from '../logic/rotazione.js';
@@ -27,13 +27,12 @@ export function initRegistro() {
   $('#lForm').addEventListener('submit', e => {
     e.preventDefault();
     const doc = { k: 'l', id: 'l_' + uid(), date: $('#lDate').value, bed: +$('#lBed').value, t: $('#lType').value, q: $('#lQ').value === '' ? null : +$('#lQ').value, note: $('#lNote').value.trim(), ts: Date.now() };
-    S.logs.push(doc);
-    const ok = save();
-    $('#lQ').value = ''; $('#lNote').value = ''; renderAll();
+    $('#lQ').value = ''; $('#lNote').value = '';
+    const ok = addLog(doc);
     status(ok ? 'Registrato: ' + TYPES[doc.t][0].toLowerCase() : 'Attenzione: salvataggio sul dispositivo non riuscito');
   });
   document.addEventListener('click', e => {
     const l = e.target.closest('[data-dell]');
-    if (l) { const id = l.dataset.dell; S.logs = S.logs.filter(x => x.id !== id); save(); renderAll(); }
+    if (l) removeLog(l.dataset.dell);
   });
 }

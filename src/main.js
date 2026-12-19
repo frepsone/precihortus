@@ -7,7 +7,8 @@ import { renderRot } from './views/rotazione.js';
 import { initColture, opts, preview, renderPlants, renderScheda } from './views/colture.js';
 import { renderCal } from './views/calendario.js';
 import { initRegistro, renderLog } from './views/registro.js';
-import { fillCfg, initImpostazioni } from './views/impostazioni.js';
+import { fillCfg, initImpostazioni, renderAccount } from './views/impostazioni.js';
+import { initSync, linkError, onSyncState, syncText } from './sync.js';
 
 // Sul telefono le tabelle diventano schede: ogni cella riceve l'etichetta della sua colonna.
 new MutationObserver(() => {
@@ -27,13 +28,18 @@ function route() {
 }
 addEventListener('hashchange', route);
 
-function renderAll() { renderScheda(); opts(); renderCampo(); renderRot(); renderPlants(); renderCal(); renderLog(); fillCfg(); preview(); }
+function renderAll() { renderScheda(); opts(); renderCampo(); renderRot(); renderPlants(); renderCal(); renderLog(); fillCfg(); preview(); renderAccount(); }
 onRender(renderAll);
 
 initCampo();
 initColture();
 initRegistro();
 initImpostazioni();
+// Se il link di accesso nell'email era scaduto, lo dico e apro Impostazioni
+const err = linkError();
+if (err) { location.hash = 'impostazioni'; $('#accMsg').textContent = err; }
+
 route();
 renderAll();
-status('Dati salvati su questo dispositivo');
+onSyncState(() => { status(syncText()); renderAccount(); });
+initSync();

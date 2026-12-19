@@ -1,7 +1,7 @@
 // Schermata "Colture": aggiunta di una coltura, anteprima con avvisi, scheda della specie, elenco.
 import { BOT, C, CROPS, FAM, ORDER, PER } from '../data/catalogo.js';
 import { CV } from '../data/cultivar.js';
-import { S, save, renderAll } from '../store.js';
+import { S, addPlant, removePlant } from '../store.js';
 import { $, esc, num, status, uid } from '../util.js';
 import { MD, MN, add, mtxt, nice, pd, today } from '../logic/date.js';
 import { BL, bedArea, blockOf, rot, secOf } from '../logic/rotazione.js';
@@ -92,12 +92,11 @@ export function initColture() {
     e.preventDefault();
     const doc = { k: 'p', id: 'p_' + uid(), bed: +$('#pBed').value, crop: $('#pCrop').value, cv: $('#pCv').value, date: $('#pDate').value };
     if (!doc.date) return;
-    S.plants.push(doc);
-    const ok = save(); renderAll();
+    const ok = addPlant(doc);
     status(ok ? 'Coltura aggiunta: ' + doc.crop + ' in aiuola ' + doc.bed : 'Attenzione: salvataggio sul dispositivo non riuscito');
   });
   document.addEventListener('click', e => {
     const p = e.target.closest('[data-delp]');
-    if (p) { const id = p.dataset.delp; S.plants = S.plants.filter(x => x.id !== id); save(); renderAll(); }
+    if (p) removePlant(p.dataset.delp);
   });
 }
