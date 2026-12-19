@@ -44,7 +44,7 @@ const fromLog = r => ({ k: 'l', id: r.id, date: r.date, bed: r.bed, t: r.type, q
 async function fetchAll(table) {
   const out = [], step = 1000;
   for (let from = 0; ; from += step) {
-    const { data, error } = await sb.from(table).select('*').order('id').range(from, from + step - 1);
+    const { data, error } = await sb.from(table).select('*').order(table === 'config' ? 'user_id' : 'id').range(from, from + step - 1);
     if (error) throw error;
     out.push(...data);
     if (data.length < step) return out;
