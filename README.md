@@ -18,7 +18,9 @@ Poi apri http://localhost:5173/precihortus/
 - `src/logic/` – date, rotazione, calcolo di vivaio/trapianto/raccolta/lavorazioni
 - `src/views/` – il codice di ciascuna schermata (la Mappa, `mappa.js`, si carica solo quando la apri)
 - `src/logic/geo.js` – aree, lunghezze e generazione delle serie di aiuole
-- `src/store.js` – dati sul dispositivo (localStorage), coda delle modifiche e backup
+- `src/store.js` – dati sul dispositivo (IndexedDB), coda delle modifiche e backup
+- `src/pwa.js` – app installabile, funzionamento offline, avviso di nuova versione
+- `public/logo.svg` – icona dell'app; dopo averla cambiata, `npm run icone` rigenera le icone per il telefono
 - `src/sync.js` – login via email e sincronizzazione con Supabase
 - `src/config.js` – indirizzo del progetto Supabase e chiave publishable (pubblica)
 - `supabase/schema.sql` – tabelle e regole di sicurezza (da eseguire nel SQL Editor di Supabase)

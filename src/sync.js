@@ -29,6 +29,16 @@ export function syncText() {
   if (n) return `${n} modifiche da sincronizzare`;
   return 'Sincronizzato';
 }
+// Avviso ben visibile quando ci sono modifiche non ancora salvate online
+export function syncBar() {
+  const n = pendingCount();
+  if (!enabled || !n) return '';
+  const m = n === 1 ? '1 modifica' : n + ' modifiche';
+  if (!user) return `⚠️ ${m} solo su questo dispositivo. <a href="#impostazioni">Accedi</a> per salvarle online.`;
+  if (!navigator.onLine) return `📴 Senza rete: ${m} in attesa. Partiranno da sole quando torna la connessione.`;
+  if (lastError) return `⚠️ ${m} non sincronizzate (${lastError}). <button type="button" onclick="document.getElementById('accSync').click()">Riprova</button>`;
+  return '';
+}
 export const needsUpload = () => !!user && serverEmpty && (S.plants.length > 0 || S.logs.length > 0 || S.features.length > 0);
 
 /* ---------- Conversione tra il formato dell'app e le tabelle ---------- */
@@ -118,6 +128,13 @@ export async function sendLink(email) {
     email,
     options: { emailRedirectTo: location.origin + import.meta.env.BASE_URL },
   });
+  if (error) throw error;
+}
+
+// Accesso con il codice a 6 cifre dell'email (serve sull'app installata su iPhone,
+// dove il link dell'email si aprirebbe in Safari e non nell'app)
+export async function verifyCode(email, token) {
+  const { error } = await sb.auth.verifyOtp({ email, token, type: 'email' });
   if (error) throw error;
 }
 

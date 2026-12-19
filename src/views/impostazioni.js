@@ -2,7 +2,7 @@
 import { S, backup, importData, pendingCount, setCfg } from '../store.js';
 import { $, esc, num, status } from '../util.js';
 import { bedArea } from '../logic/rotazione.js';
-import { enabled, getUser, needsUpload, sendLink, signOut, syncNow, uploadLocal } from '../sync.js';
+import { enabled, getUser, needsUpload, sendLink, signOut, syncNow, uploadLocal, verifyCode } from '../sync.js';
 
 export function fillCfg() {
   $('#cBeds').value = S.cfg.beds; $('#cLen').value = S.cfg.len; $('#cWid').value = S.cfg.wid; $('#cY0').value = S.cfg.y0;
@@ -13,6 +13,7 @@ export function fillCfg() {
 export function renderAccount() {
   const u = getUser();
   $('#accOut').hidden = !enabled || !!u;
+  $('#accCode').hidden = !enabled || !!u || !$('#accEmail').value;
   $('#accIn').hidden = !enabled || !u;
   $('#accOff').hidden = enabled;
   if (u) $('#accWho').innerHTML = `Collegato come <b>${esc(u.email)}</b>. I dati si sincronizzano tra tutti i dispositivi dove accedi.`;
@@ -35,13 +36,25 @@ export function initImpostazioni() {
     $('#accMsg').textContent = 'Invio in corso…';
     try {
       await sendLink(email);
-      $('#accMsg').textContent = `Ti ho mandato un'email a ${email}. Aprila su questo dispositivo e tocca il link per entrare. Se non arriva entro qualche minuto, guarda nello spam.`;
+      $('#accMsg').textContent = `Ti ho mandato un'email a ${email}. Aprila su questo dispositivo e tocca il link per entrare, oppure scrivi qui sotto il codice. Se non arriva entro qualche minuto, guarda nello spam.`;
+      $('#accCode').hidden = false;
     } catch (err) {
       $('#accMsg').textContent = /rate|security purposes|too many/i.test(err.message)
         ? 'Hai chiesto troppe email in poco tempo: aspetta un po\' e riprova (il servizio gratuito ne manda poche all\'ora).'
         : 'Invio non riuscito: ' + err.message;
     }
     btn.disabled = false;
+  });
+  $('#accCode').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('#accMsg').textContent = 'Controllo il codice…';
+    try {
+      await verifyCode($('#accEmail').value.trim(), $('#accTok').value.trim());
+      $('#accTok').value = '';
+      $('#accMsg').textContent = 'Accesso riuscito.';
+    } catch (err) {
+      $('#accMsg').textContent = /expired|invalid/i.test(err.message) ? 'Codice sbagliato o scaduto: controlla l\'email più recente o chiedine uno nuovo.' : 'Accesso non riuscito: ' + err.message;
+    }
   });
   $('#accSync').addEventListener('click', () => syncNow());
   $('#accOutBtn').addEventListener('click', async () => {

@@ -72,3 +72,10 @@ main section{display:none;padding-bottom:48px}main section.on{display:block}
 .gpsbox{padding:12px}
 .gps-ok{color:#2e7d32;font-weight:600}.gps-mid{color:#d9a020;font-weight:600}.gps-bad{color:var(--acc);font-weight:600}
 @media (prefers-color-scheme:dark){.gps-ok{color:#6fcf75}}
+/* Avvisi in alto (nuova versione, dati non sincronizzati) */
+.bar{position:sticky;top:0;z-index:1000;margin:8px 0 0;padding:10px 12px;border-radius:10px;background:#fff3e0;color:#5d3a00;border:1px solid #f0b56b;font-size:15px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.bar button{min-height:36px}
+.bar.ok{background:#e8f5e9;color:#1b5e20;border-color:#9ccc9f}
+.bar a{color:inherit;font-weight:600}
+/* App installata su iPhone: spazio per la barra di stato */
+@media (display-mode:standalone){header{padding-top:max(20px,env(safe-area-inset-top))}}

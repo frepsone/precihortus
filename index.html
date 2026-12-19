@@ -2,11 +2,17 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1f4a2c">
 <title>PreciHortus</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<meta name="description" content="Aiuole, rotazioni, calendario, registro di campo, mappa e GPS per l'orto di precisione.">
+<link rel="icon" href="/precihortus/favicon.ico" sizes="48x48">
+<link rel="icon" href="/precihortus/logo.svg" sizes="any" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/precihortus/apple-touch-icon-180x180.png">
+<meta name="apple-mobile-web-app-title" content="PreciHortus">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 </head>
 <body>
 <header>
@@ -20,6 +26,9 @@
 </header>
 
 <main class="wrap">
+<div class="bar" id="updBar" hidden>È pronta una nuova versione dell'app. <button type="button" class="pri" id="updBtn">Aggiorna</button></div>
+<div class="bar ok" id="offReady" hidden>L'app è pronta anche senza rete: puoi installarla sul telefono (vedi Impostazioni).</div>
+<div class="bar" id="syncBar" hidden></div>
 <div id="st">Caricamento…</div>
 
 <section id="campo">
@@ -155,11 +164,26 @@
       <div><label for="accEmail">La tua email</label><input type="email" id="accEmail" autocomplete="email" required></div>
       <div style="flex:0 0 auto"><button class="pri" type="submit" id="accSend">Mandami il link</button></div>
     </form>
+    <form id="accCode" class="row" style="margin-top:10px" hidden>
+      <p class="muted" style="flex-basis:100%;margin:0">Se nell'email c'è un <b>codice a 6 cifre</b>, puoi scriverlo qui invece di toccare il link (utile sull'app installata su iPhone).</p>
+      <div><label for="accTok">Codice dell'email</label><input id="accTok" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" maxlength="10" required></div>
+      <div style="flex:0 0 auto"><button class="pri" type="submit">Entra</button></div>
+    </form>
     <div id="accIn" hidden>
       <p id="accWho" class="muted"></p>
       <div class="row"><button type="button" id="accSync">Sincronizza ora</button><button type="button" id="accOutBtn">Esci</button></div>
     </div>
     <p id="accMsg" class="muted"></p>
+  </div>
+  <div class="card" id="instCard">
+    <h2 style="font-size:28px">Installa sul telefono</h2>
+    <p id="instDone" class="muted" hidden>Stai già usando l'app installata. 👍</p>
+    <div id="instHow">
+      <p class="muted" style="margin:6px 0">Installata, l'app ha la sua icona, si apre a schermo intero e funziona anche senza rete (la mappa solo nelle zone che hai già guardato).</p>
+      <div class="row"><button type="button" class="pri" id="instBtn" hidden>Installa l'app</button></div>
+      <p style="margin:6px 0"><b>iPhone (Safari):</b> tocca il pulsante Condividi (il quadrato con la freccia), poi <b>Aggiungi alla schermata Home</b>. Sull'app installata accedi con il <b>codice</b> dell'email, non con il link.</p>
+      <p style="margin:6px 0"><b>Android (Chrome):</b> tocca ⋮ in alto a destra, poi <b>Installa app</b> (o <b>Aggiungi a schermata Home</b>).</p>
+    </div>
   </div>
   <div class="card">
     <h2 style="font-size:28px">Il tuo campo</h2>

@@ -1,6 +1,13 @@
 // Punto di partenza dell'app: carica gli stili, collega le schermate e gestisce la navigazione.
+// Caratteri tipografici salvati dentro l'app (niente Google Fonts: funzionano anche offline)
+import '@fontsource/barlow/latin-400.css';
+import '@fontsource/barlow/latin-500.css';
+import '@fontsource/barlow/latin-600.css';
+import '@fontsource/barlow-condensed/latin-600.css';
+import '@fontsource/barlow-condensed/latin-700.css';
 import './style.css';
-import { onRender } from './store.js';
+import { initPwa } from './pwa.js';
+import { loadStore, onRender, onSaveError } from './store.js';
 import { $, status } from './util.js';
 import { initCampo, renderCampo } from './views/campo.js';
 import { renderRot } from './views/rotazione.js';
@@ -8,7 +15,7 @@ import { initColture, opts, preview, renderPlants, renderScheda } from './views/
 import { renderCal } from './views/calendario.js';
 import { initRegistro, renderLog } from './views/registro.js';
 import { fillCfg, initImpostazioni, renderAccount } from './views/impostazioni.js';
-import { initSync, linkError, onSyncState, syncText } from './sync.js';
+import { initSync, linkError, onSyncState, syncBar, syncText } from './sync.js';
 
 // Sul telefono le tabelle diventano schede: ogni cella riceve l'etichetta della sua colonna.
 new MutationObserver(() => {
@@ -40,6 +47,10 @@ addEventListener('hashchange', route);
 function renderAll() { renderScheda(); opts(); renderCampo(); renderRot(); renderPlants(); renderCal(); renderLog(); fillCfg(); preview(); renderAccount(); mapMod?.renderMappa(); }
 onRender(renderAll);
 
+// Prima carico i dati dal dispositivo, poi disegno tutto
+await loadStore();
+onSaveError(() => status('Attenzione: salvataggio sul dispositivo non riuscito (memoria piena?). Copia un backup da Impostazioni.'));
+
 initCampo();
 initColture();
 initRegistro();
@@ -50,5 +61,12 @@ if (err) { location.hash = 'impostazioni'; $('#accMsg').textContent = err; }
 
 route();
 renderAll();
-onSyncState(() => { status(syncText()); renderAccount(); });
+onSyncState(() => {
+  status(syncText());
+  renderAccount();
+  const b = syncBar();
+  $('#syncBar').hidden = !b;
+  if (b) $('#syncBar').innerHTML = b;
+});
 initSync();
+initPwa();

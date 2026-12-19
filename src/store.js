@@ -1,37 +1,77 @@
-// Dove vivono i dati dell'app: configurazione del campo, colture pianificate, registro.
-// I dati stanno sempre anche nel localStorage del browser, così l'app funziona senza rete.
-// Ogni modifica finisce anche in una "coda" di cose da mandare a Supabase (vedi sync.js):
-// se manca la rete o non hai fatto il login, la coda aspetta e viene inviata appena possibile.
+// Dove vivono i dati dell'app: configurazione del campo, colture pianificate, registro, mappa.
+// I dati stanno sempre anche sul dispositivo, in IndexedDB (il "database" del browser):
+// così l'app funziona senza rete. Ogni modifica finisce anche in una "coda" di cose da
+// mandare a Supabase (vedi sync.js): se manca la rete o non hai fatto il login, la coda
+// aspetta e viene inviata appena possibile.
+import { createStore, get, set } from 'idb-keyval';
 
-const LK = 'orto-precisione-v1'; // stessa chiave della versione legacy
+const idb = createStore('precihortus', 'dati');
+const LK = 'orto-precisione-v1'; // vecchie chiavi del localStorage (versioni precedenti)
 const QK = 'precihortus-coda';
 
 export const DEF = { k: 'cfg', id: 'cfg', beds: 40, len: 25, wid: 0.75, y0: new Date().getFullYear() };
 
-function read(key) {
-  try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
-}
-function write(key, value) {
-  try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch (e) { return false; }
-}
-
-const saved = read(LK) || {};
 // S non viene mai sostituito: si cambiano i suoi campi, così tutti i moduli vedono gli stessi dati.
-export const S = {
-  cfg: { ...DEF, ...(saved.cfg || {}) },
-  plants: Array.isArray(saved.plants) ? saved.plants : [],
-  logs: Array.isArray(saved.logs) ? saved.logs : [],
-  features: Array.isArray(saved.features) ? saved.features : [], // elementi della mappa
-};
+export const S = { cfg: { ...DEF }, plants: [], logs: [], features: [] };
+let queue = {};
+let seq = Date.now();
 
-export const save = () => write(LK, S);
+function fill(saved) {
+  saved = saved || {};
+  S.cfg = { ...DEF, ...(saved.cfg || {}) };
+  S.plants = Array.isArray(saved.plants) ? saved.plants : [];
+  S.logs = Array.isArray(saved.logs) ? saved.logs : [];
+  S.features = Array.isArray(saved.features) ? saved.features : []; // elementi della mappa
+}
+const readLocal = key => { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } };
+
+// Da chiamare una volta all'avvio, prima di disegnare le schermate.
+export async function loadStore() {
+  try {
+    let [data, q] = await Promise.all([get('dati', idb), get('coda', idb)]);
+    if (!data) {
+      // primo avvio con IndexedDB: sposto i dati dal localStorage
+      data = readLocal(LK);
+      q = readLocal(QK);
+      if (data) {
+        await Promise.all([set('dati', data, idb), set('coda', q || {}, idb)]);
+        localStorage.removeItem(LK); localStorage.removeItem(QK);
+      }
+    }
+    fill(data);
+    queue = q || {};
+  } catch (e) {
+    // IndexedDB non disponibile (navigazione privata su browser vecchi): uso il localStorage
+    useLocal = true;
+    fill(readLocal(LK));
+    queue = readLocal(QK) || {};
+  }
+  // Chiedo al browser di non cancellare i dati quando lo spazio scarseggia
+  try { await navigator.storage?.persist?.(); } catch (e) { /* non importa */ }
+}
+
+let useLocal = false;
+let errorFn = () => {};
+export const onSaveError = fn => { errorFn = fn; };
+// Le scritture vanno in fila, una dopo l'altra, così l'ultima vince sempre.
+let chain = Promise.resolve();
+function write(key, value) {
+  const copy = JSON.parse(JSON.stringify(value)); // fotografia del momento
+  chain = chain.then(() => useLocal
+    ? localStorage.setItem(key === 'dati' ? LK : QK, JSON.stringify(copy))
+    : set(key, copy, idb)
+  ).catch(e => errorFn(e));
+  return chain;
+}
+// Attende che tutte le scritture siano finite (usato nelle prove e prima di uscire)
+export const flushWrites = () => chain;
+
+export function save() { write('dati', S); return true; }
 
 /* ---------- Coda delle modifiche da inviare ---------- */
 // Una voce per elemento ("plantings:p_abc"): vale solo l'ultima modifica.
 // seq serve a capire se la voce è cambiata mentre la stavamo inviando.
-let queue = read(QK) || {};
-let seq = Date.now();
-const saveQueue = () => write(QK, queue);
+const saveQueue = () => write('coda', queue);
 
 export const pendingCount = () => Object.keys(queue).length;
 export const pendingEntries = () => Object.entries(queue).map(([key, e]) => ({ key, ...e }));
