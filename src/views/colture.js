@@ -1,6 +1,7 @@
 // Schermata "Colture": aggiunta di una coltura, anteprima con avvisi, scheda della specie, elenco.
 import { BOT, C, CROPS, FAM, ORDER, PER } from '../data/catalogo.js';
 import { CV } from '../data/cultivar.js';
+import { cvOptions } from '../data/tipi.js';
 import { S, addPlant, removePlant } from '../store.js';
 import { $, esc, num, status, uid } from '../util.js';
 import { MD, MN, add, mtxt, nice, pd, today } from '../logic/date.js';
@@ -56,8 +57,7 @@ export function preview() {
 }
 
 function fillCv() {
-  const l = CV[$('#pCrop').value] || [];
-  $('#pCv').innerHTML = '<option value="">Non specificata</option>' + l.map(c => `<option>${esc(c[0])}</option>`).join('');
+  $('#pCv').innerHTML = '<option value="">Non specificata</option>' + cvOptions($('#pCrop').value, esc);
 }
 
 export function renderScheda() {

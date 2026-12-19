@@ -1,6 +1,6 @@
 // Pannello "Pianifica da una produzione" (scheda Colture): kg a settimana → piante, date, aiuole.
 import { CROPS, FAM, ORDER } from '../data/catalogo.js';
-import { CV } from '../data/cultivar.js';
+import { cvOptions } from '../data/tipi.js';
 import { S, addPlants, saveSite } from '../store.js';
 import { $, esc, num, status, uid } from '../util.js';
 import { add, nice, today } from '../logic/date.js';
@@ -14,8 +14,7 @@ const site = () => S.sites.find(x => x.id === S.site);
 const saved = () => site()?.props?.yields || {};
 
 function fillCv() {
-  const l = CV[$('#qCrop').value] || [];
-  $('#qCv').innerHTML = '<option value="">Non specificata (ciclo medio)</option>' + l.map(c => `<option>${esc(c[0])}</option>`).join('');
+  $('#qCv').innerHTML = '<option value="">Non specificata (ciclo medio)</option>' + cvOptions($('#qCrop').value, esc);
 }
 function fillInterval() {
   const p = plan({ crop: $('#qCrop').value, cv: $('#qCv').value, kgWeek: 1, start: today(), end: add(today(), 30), yieldPlant: 1 });
