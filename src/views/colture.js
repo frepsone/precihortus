@@ -81,16 +81,52 @@ export function renderScheda() {
 }
 
 export function renderPlants() {
+  if ($('#pBedList')) renderBedPlants();
   const rows = S.plants.map(p => ({ p, t: tl(p) })).filter(x => x.t).sort((a, b) => a.t.field < b.t.field ? -1 : 1);
   $('#pTab').innerHTML = '<thead><tr><th>Aiuola</th><th>Coltura</th><th>Vivaio</th><th>In campo</th><th>Raccolta</th><th></th></tr></thead><tbody>' +
     (rows.length ? rows.map(x => `<tr><td>${x.p.bed}</td><td><span class="tag" style="background:${FAM[x.t.c.f][1]}">${esc(x.p.crop)}</span>${x.p.cv ? '<br>' + esc(x.p.cv) : ''}</td><td>${x.t.viv ? nice(x.t.viv) : ''}</td><td>${nice(x.t.field)}</td><td>${nice(x.t.hs)} → ${nice(x.t.he)}</td><td><button type="button" data-delp="${esc(x.p.id)}">Elimina</button></td></tr>`).join('') : '<tr><td colspan="6" class="muted">Nessuna coltura ancora. Aggiungine una qui sopra.</td></tr>') + '</tbody>';
 }
 
+// Elenco delle colture: la famiglia prevista dalla rotazione per l'aiuola scelta va per prima
+function fillCrops() {
+  const b = +$('#pBed').value, d = $('#pDate').value || today();
+  const exp = b ? rot(blockOf(b), pd(d).getFullYear()) : null;
+  const cur = $('#pCrop').value;
+  const fams = exp ? [exp, ...ORDER.filter(f => f !== exp), 'per'] : [...ORDER, 'per'];
+  $('#pCrop').innerHTML = fams.map(f => `<optgroup label="${FAM[f][0]}${f === exp ? ` · prevista per l'aiuola ${b} nel ${pd(d).getFullYear()}` : ''}">` + CROPS.filter(r => r[1] === f).map(r => `<option>${r[0]}</option>`).join('') + '</optgroup>').join('');
+  // tengo la coltura scelta se è della famiglia giusta, altrimenti propongo la prima della famiglia prevista
+  const keep = cur && C[cur] && (!exp || C[cur].f === exp);
+  $('#pCrop').value = keep ? cur : (CROPS.find(r => r[1] === exp) || CROPS[0])[0];
+  if (!keep) { fillCv(); renderScheda(); }
+  $('#pFam').innerHTML = exp ? `Aiuola <b>${b}</b> · settore ${secOf(b)} · blocco ${BL[blockOf(b)]} · nel ${pd(d).getFullYear()} è per <span class="tag" style="background:${FAM[exp][1]}">${FAM[exp][0]}</span>` : '';
+  renderBedPlants();
+}
+
+// Colture già pianificate nell'aiuola scelta (si possono eliminare da qui)
+function renderBedPlants() {
+  const b = +$('#pBed').value;
+  const rows = S.plants.filter(p => +p.bed === b).map(p => ({ p, t: tl(p) })).filter(x => x.t).sort((a, c) => (a.t.field < c.t.field ? -1 : 1));
+  $('#pBedList').innerHTML = !b ? '' : rows.length
+    ? `<b>Già nell'aiuola ${b}:</b><ul style="margin:4px 0;padding-left:20px">${rows.map(x => `<li><span class="tag" style="background:${FAM[x.t.c.f][1]}">${esc(x.p.crop)}</span>${x.p.cv ? ' ' + esc(x.p.cv) : ''} · in campo ${nice(x.t.field)}, raccolta ${nice(x.t.hs)} → ${nice(x.t.he)} <button type="button" data-delp="${esc(x.p.id)}">Elimina</button></li>`).join('')}</ul>`
+    : `<span class="muted">Nell'aiuola ${b} non c'è ancora nessuna coltura pianificata.</span>`;
+}
+
+// Arrivo dal Campo: aiuola e data già scelte, famiglia prevista in cima all'elenco
+export function editBed(b, date) {
+  $('#pBed').value = b;
+  if (date) $('#pDate').value = date;
+  location.hash = 'colture';
+  fillCrops();
+  preview();
+  scrollTo({ top: 0, behavior: 'smooth' });
+}
+
 export function initColture() {
-  $('#pCrop').innerHTML = [...ORDER, 'per'].map(f => `<optgroup label="${FAM[f][0]}">` + CROPS.filter(r => r[1] === f).map(r => `<option>${r[0]}</option>`).join('') + '</optgroup>').join('');
+  fillCrops();
   fillCv();
   if (!$('#pDate').value) $('#pDate').value = today();
   $('#pCrop').addEventListener('input', () => { fillCv(); renderScheda(); });
+  ['#pBed', '#pDate'].forEach(s => $(s).addEventListener('input', fillCrops));
   ['#pBed', '#pCrop', '#pCv', '#pDate'].forEach(s => $(s).addEventListener('input', preview));
   $('#pForm').addEventListener('submit', e => {
     e.preventDefault();
