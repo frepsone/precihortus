@@ -39,6 +39,11 @@
 </section>
 
 <section id="mappa">
+  <form id="mapSearch" class="row" role="search">
+    <div><label for="mapQ">Cerca un luogo</label><input type="search" id="mapQ" placeholder="es. Guiglia, via Sabbiuno, Monteombraro" enterkeyhint="search" autocomplete="off"></div>
+    <div style="flex:0 0 auto"><button type="submit">🔎 Cerca</button></div>
+    <div id="mapQRes" style="flex-basis:100%" hidden></div>
+  </form>
   <div class="row">
     <div><label for="mapData">Colture al giorno</label><input type="date" id="mapData"></div>
     <div><label for="mapKind">Cosa vuoi disegnare</label><select id="mapKind"></select></div>

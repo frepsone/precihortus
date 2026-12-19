@@ -45,6 +45,15 @@ export default defineConfig({
             },
           },
           {
+            urlPattern: /^https:\/\/server\.arcgisonline\.com\/ArcGIS\/rest\/services\/Reference\//,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'mappa-nomi',
+              expiration: { maxEntries: 3000, maxAgeSeconds: 60 * 60 * 24 * 90 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          {
             urlPattern: /^https:\/\/servizigis\.regione\.emilia-romagna\.it\/arcgis\/services\/public\/RER2023_24_RGB\//,
             handler: 'CacheFirst',
             options: {

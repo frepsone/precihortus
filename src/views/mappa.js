@@ -146,10 +146,21 @@ function initMap() {
   esri.addTo(map);
   const RER_NAME = 'Ortofoto Emilia-Romagna 2023-24 (dove disponibile)';
   if (localStorage.getItem('precihortus-ortofoto') !== 'no') rer.addTo(map);
+  // Nomi di paesi e località + strade, trasparenti sopra le immagini (stesso server Esri del satellite).
+  // Stanno sotto alle aiuole e ai campi disegnati, così non li coprono.
+  map.createPane('nomi').style.zIndex = 350;
+  const ref = s => L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Reference/${s}/MapServer/tile/{z}/{y}/{x}`, {
+    pane: 'nomi', maxZoom: 22, maxNativeZoom: 19,
+    attribution: 'Nomi e strade: Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS user community',
+  });
+  const nomi = L.layerGroup([ref('World_Transportation'), ref('World_Boundaries_and_Places')]);
+  const NOMI_NAME = 'Nomi dei luoghi e strade';
+  if (localStorage.getItem('precihortus-nomi') !== 'no') nomi.addTo(map);
+  map.on('overlayadd overlayremove', e => { if (e.name === NOMI_NAME) localStorage.setItem('precihortus-nomi', e.type === 'overlayadd' ? 'si' : 'no'); });
   logsLayer = L.layerGroup();
   const LOGS_NAME = 'Registrazioni con posizione';
   if (localStorage.getItem('precihortus-registrazioni') === 'si') logsLayer.addTo(map);
-  L.control.layers({ 'Satellite Esri': esri }, { [RER_NAME]: rer, [LOGS_NAME]: logsLayer }, { collapsed: true }).addTo(map);
+  L.control.layers({ 'Satellite Esri': esri }, { [NOMI_NAME]: nomi, [RER_NAME]: rer, [LOGS_NAME]: logsLayer }, { collapsed: true }).addTo(map);
   map.on('overlayadd overlayremove', e => { if (e.name === LOGS_NAME) localStorage.setItem('precihortus-registrazioni', e.type === 'overlayadd' ? 'si' : 'no'); });
   map.on('overlayadd overlayremove', e => { if (e.name === RER_NAME) localStorage.setItem('precihortus-ortofoto', e.type === 'overlayadd' ? 'si' : 'no'); });
   L.control.scale({ imperial: false }).addTo(map);
@@ -188,6 +199,48 @@ function goToSite() {
   if (view) map.setView(view.c, view.z);
   else if (S.features.length) fitAll();
   else map.setView([44.4949, 11.3426], 13);
+}
+
+/* ---------- Ricerca di un luogo per nome ---------- */
+// Servizio Nominatim di OpenStreetMap. Regole d'uso (https://operations.osmfoundation.org/policies/nominatim/):
+// una richiesta solo quando premi "Cerca" (niente suggerimenti mentre scrivi), al massimo una al secondo,
+// risultati tenuti in memoria, citazione di OpenStreetMap. Si manda solo il testo che scrivi.
+const OSM_CREDIT = 'Ricerca: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a> (Nominatim)';
+const searchCache = new Map();
+let lastSearch = 0;
+async function searchPlace(e) {
+  e.preventDefault();
+  const q = $('#mapQ').value.trim();
+  const box = $('#mapQRes');
+  if (q.length < 2) return;
+  box.hidden = false;
+  let list = searchCache.get(q.toLowerCase());
+  if (!list) {
+    if (!navigator.onLine) { box.innerHTML = '<p class="warn">La ricerca dei luoghi ha bisogno della rete.</p>'; return; }
+    if (Date.now() - lastSearch < 1100) await new Promise(r => setTimeout(r, 1100));
+    lastSearch = Date.now();
+    box.innerHTML = '<p class="muted">Cerco…</p>';
+    const u = new URL('https://nominatim.openstreetmap.org/search');
+    // in Italia, preferendo l'Emilia-Romagna (ma senza escludere il resto)
+    u.search = new URLSearchParams({ q, format: 'jsonv2', limit: '6', countrycodes: 'it', viewbox: '9.19,45.14,12.76,43.73', 'accept-language': 'it' });
+    try {
+      const r = await fetch(u);
+      if (!r.ok) throw new Error(r.status);
+      list = (await r.json()).map(x => ({ name: x.name || x.display_name.split(',')[0], where: x.display_name, lat: +x.lat, lon: +x.lon, bb: x.boundingbox.map(Number) }));
+      searchCache.set(q.toLowerCase(), list);
+    } catch (err) {
+      box.innerHTML = '<p class="warn">Ricerca non riuscita: riprova tra poco.</p>'; return;
+    }
+  }
+  box.innerHTML = (list.length ? list.map((x, i) => `<button type="button" data-res="${i}">${esc(x.name)}<small>${esc(x.where)}</small></button>`).join('')
+    : '<p class="muted">Nessun luogo trovato: prova con il nome del comune o della frazione.</p>') + `<p class="muted" style="font-size:12px">${OSM_CREDIT}</p>`;
+  box.querySelectorAll('[data-res]').forEach(b => b.addEventListener('click', () => {
+    const x = list[+b.dataset.res];
+    const [s, n, w, e2] = x.bb; // sud, nord, ovest, est
+    map.fitBounds([[s, w], [n, e2]], { maxZoom: 18 });
+    box.hidden = true;
+    $('#map').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }));
 }
 
 // Pendenza dal DTM per tutti gli elementi del terreno che non ce l'hanno ancora
@@ -678,6 +731,7 @@ export function showMappa() {
     $('#mapMove').addEventListener('click', toggleMove);
     $('#mapFit').addEventListener('click', fitAll);
     $('#mapDtm').addEventListener('click', dtmAll);
+    $('#mapSearch').addEventListener('submit', searchPlace);
     $('#mapSeriesBtn').addEventListener('click', openSeries);
     $('#sClose').addEventListener('click', closeSeries);
     $('#sCreate').addEventListener('click', createSeries);
