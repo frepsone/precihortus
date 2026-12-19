@@ -36,11 +36,18 @@ const toRow = {
   config: c => ({ user_id: user.id, beds: c.beds, len: c.len, wid: c.wid, y0: c.y0 }),
   plantings: p => ({ user_id: user.id, id: p.id, bed: +p.bed || 0, crop: p.crop, cv: p.cv || '', date: p.date }),
   map_features: f => ({ user_id: user.id, id: f.id, kind: f.kind, name: f.name || '', geom: f.geom, props: f.props || {} }),
-  logs: l => ({ user_id: user.id, id: l.id, date: l.date, bed: +l.bed || 0, type: l.t, q: l.q == null || l.q === '' ? null : +l.q, note: l.note || '', ts: l.ts ?? null }),
+  logs: l => ({
+    user_id: user.id, id: l.id, date: l.date, bed: +l.bed || 0, type: l.t, q: l.q == null || l.q === '' ? null : +l.q, note: l.note || '', ts: l.ts ?? null,
+    // la posizione solo se c'è (servono le colonne di supabase/02-posizione-registro.sql)
+    ...(l.lat != null ? { lat: l.lat, lon: l.lon, acc: l.acc ?? null } : {}),
+  }),
 };
 const fromPlanting = r => ({ k: 'p', id: r.id, bed: r.bed, crop: r.crop, cv: r.cv, date: r.date });
 const fromFeature = r => ({ id: r.id, kind: r.kind, name: r.name, geom: r.geom, props: r.props || {} });
-const fromLog = r => ({ k: 'l', id: r.id, date: r.date, bed: r.bed, t: r.type, q: r.q == null ? null : Number(r.q), note: r.note, ts: r.ts == null ? undefined : Number(r.ts) });
+const fromLog = r => ({
+  k: 'l', id: r.id, date: r.date, bed: r.bed, t: r.type, q: r.q == null ? null : Number(r.q), note: r.note, ts: r.ts == null ? undefined : Number(r.ts),
+  ...(r.lat != null ? { lat: r.lat, lon: r.lon, acc: r.acc } : {}),
+});
 
 // Supabase restituisce al massimo 1000 righe per volta: scarico a pagine.
 async function fetchAll(table) {

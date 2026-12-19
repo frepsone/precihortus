@@ -39,6 +39,28 @@
     <p id="mapHint" style="margin:0 0 8px"></p>
     <div class="row"><button type="button" class="pri" id="mapFinish">Fine</button><button type="button" id="mapCancel">Annulla</button></div>
   </div>
+  <div class="card gpsbox">
+    <div class="row">
+      <button type="button" class="pri" id="gpsBtn">📍 Attiva GPS</button>
+      <button type="button" id="gpsCenter" hidden>Centra su di me</button>
+      <button type="button" id="gpsPoint" hidden>Segna un punto</button>
+      <button type="button" id="gpsTrack" hidden>Registra un percorso</button>
+    </div>
+    <p id="gpsStatus" class="muted" style="margin:8px 0 0"></p>
+    <div id="gpsRec" hidden style="margin-top:8px">
+      <p id="gpsRecInfo" style="margin:0 0 8px"></p>
+      <div class="row"><button type="button" class="pri" id="gpsRecEnd">Fine percorso</button><button type="button" id="gpsRecCancel">Annulla</button></div>
+    </div>
+    <form id="gpsSave" hidden style="margin-top:8px">
+      <p id="gpsSaveInfo" style="margin:0 0 8px"></p>
+      <div class="row">
+        <div><label for="gpsKind">Che cos'è</label><select id="gpsKind"></select></div>
+        <div><label for="gpsName">Nome (facoltativo)</label><input id="gpsName"></div>
+        <div id="gpsDiaBox" hidden><label for="gpsDia">Diametro chioma (m)</label><input type="number" id="gpsDia" min="0.5" step="0.5" value="4" inputmode="decimal"></div>
+      </div>
+      <div class="row" style="margin-top:8px"><button type="submit" class="pri">Salva sulla mappa</button><button type="button" id="gpsDiscard">Scarta</button></div>
+    </form>
+  </div>
   <div class="row maptools">
     <button type="button" id="mapSeriesBtn">Serie di aiuole</button>
     <button type="button" id="mapEdit">Modifica forme</button>
@@ -113,6 +135,7 @@
       </select></div>
       <div><label for="lQ" id="lQL">Quantità</label><input type="number" id="lQ" step="any" inputmode="decimal"></div>
       <div style="flex-basis:100%"><label for="lNote">Note (EC, pH, prodotto, cliente…)</label><input id="lNote"></div>
+      <div style="flex-basis:100%"><button type="button" id="lGps">📍 Aggiungi la mia posizione</button> <span id="lGpsInfo" class="muted"></span></div>
       <div style="flex:0 0 auto"><button class="pri" type="submit">Registra</button></div>
     </form>
   </div>

@@ -22,6 +22,8 @@ Poi apri http://localhost:5173/precihortus/
 - `src/sync.js` – login via email e sincronizzazione con Supabase
 - `src/config.js` – indirizzo del progetto Supabase e chiave publishable (pubblica)
 - `supabase/schema.sql` – tabelle e regole di sicurezza (da eseguire nel SQL Editor di Supabase)
+- `supabase/02-posizione-registro.sql` – colonne della posizione GPS nel registro (Fase 3)
+- `src/logic/gps.js` – posizione, media delle letture, registrazione dei percorsi
 - `legacy/index.html` – la versione originale, tenuta come riferimento
 
 Ogni push sul ramo `main` pubblica l'app su GitHub Pages (`.github/workflows/deploy.yml`).

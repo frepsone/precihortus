@@ -70,3 +70,25 @@ export function bedSeries({ origin, n, width, length: len, corridor, angle }) {
   const span = (i, j) => rect(i * step, j * step + width);
   return { beds, span };
 }
+
+// Il punto [lon, lat] è dentro il poligono? (metodo del raggio; fori esclusi)
+function inRing(pt, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+export function pointInPolygon(pt, g) {
+  const poly = rings => inRing(pt, rings[0]) && !rings.slice(1).some(r => inRing(pt, r));
+  if (g?.type === 'Polygon') return poly(g.coordinates);
+  if (g?.type === 'MultiPolygon') return g.coordinates.some(poly);
+  return false;
+}
+
+// Aiuola della mappa che contiene il punto [lon, lat] (0 se nessuna)
+export function bedAt(features, pt) {
+  const f = features.find(x => x.kind === 'bed' && +x.props?.bed && pointInPolygon(pt, x.geom));
+  return f ? +f.props.bed : 0;
+}

@@ -13,6 +13,8 @@ import { nice, pd, today } from '../logic/date.js';
 import { BL, blockOf, rot, secOf } from '../logic/rotazione.js';
 import { activeOn } from '../logic/calendario.js';
 import { area, bedSeries, length, longestSide } from '../logic/geo.js';
+import { GPS_NOTE, accLevel, available as gpsAvailable, averagePosition, errorText, keepAwake, lastFix, makeTrack, onFix, startWatch, stopWatch, watching } from '../logic/gps.js';
+import { TYPES } from '../data/catalogo.js';
 import { openBed } from './campo.js';
 import { nav } from '../nav.js';
 
@@ -26,8 +28,9 @@ export const KINDS = {
   tree:      { label: 'Albero',        shape: 'Circle',  hint: 'Tocca il tronco, poi tocca il bordo della chioma. Il diametro si può correggere dopo.' },
   structure: { label: 'Struttura',     shape: 'Polygon', hint: 'Disegna il contorno (serra, capanno, cisterna…); per chiudere tocca il primo punto.' },
   drip:      { label: 'Linea irrigua', shape: 'Line',    hint: 'Tocca i punti lungo la linea; per finire tocca di nuovo l\'ultimo punto (o premi Fine).' },
+  point:     { label: 'Punto',         shape: 'CircleMarker', hint: 'Tocca il punto sulla mappa (pozzetto, rubinetto, campione di suolo…).' },
 };
-const ORDER = ['sector', 'path', 'structure', 'bed', 'hedge', 'drip', 'tree']; // dal basso verso l'alto
+const ORDER = ['sector', 'path', 'structure', 'bed', 'hedge', 'drip', 'tree', 'point']; // dal basso verso l'alto
 
 /* ---------- Colori ---------- */
 // I colori delle famiglie sono variabili CSS (var(--sol)…): la mappa ha bisogno del valore vero.
@@ -54,6 +57,7 @@ function styleOf(f, selected) {
     case 'hedge': return { color: '#2e7d32', weight: 7, opacity: .9, ...sel };
     case 'drip': return { color: '#1e88e5', weight: 3, ...sel };
     case 'tree': return { color: '#1b5e20', weight: 2, fillColor: '#43a047', fillOpacity: .5, ...sel };
+    case 'point': return { color: '#ffffff', weight: 2, fillColor: '#8e24aa', fillOpacity: 1, radius: 7, ...sel };
   }
   return sel;
 }
@@ -62,13 +66,14 @@ function styleOf(f, selected) {
 const bedLen = f => +f.props?.len || longestSide(f.geom);
 const dripOfBed = f => (+f.props?.drip || 0) * bedLen(f);
 function measureText(f) {
-  if (f.kind === 'tree') return `chioma di ${num(f.props?.diameter, 1)} m di diametro`;
+  if (f.kind === 'tree') return `chioma di ${num(f.props?.diameter, 1)} m di diametro${f.props?.acc ? ` · posizione GPS ±${num(f.props.acc)} m` : ''}`;
+  if (f.geom.type === 'Point') return `${f.geom.coordinates[1].toFixed(6)}, ${f.geom.coordinates[0].toFixed(6)}${f.props?.acc ? ` · posizione GPS ±${num(f.props.acc)} m` : ''}`;
   if (f.geom.type === 'LineString') return `${num(length(f.geom), 1)} m`;
   return `${num(area(f.geom), 1)} m²`;
 }
 
 /* ---------- Stato della schermata ---------- */
-let map = null, group = null, layers = {};
+let map = null, group = null, layers = {}, logsLayer = null;
 let selected = null;           // id dell'elemento selezionato
 let drawingKind = null;        // tipo in disegno
 let gen = null;                // generatore di serie: { origin, marker, preview }
@@ -93,11 +98,17 @@ function initMap() {
   esri.addTo(map);
   const RER_NAME = 'Ortofoto Emilia-Romagna 2023-24 (dove disponibile)';
   if (localStorage.getItem('precihortus-ortofoto') !== 'no') rer.addTo(map);
-  L.control.layers({ 'Satellite Esri': esri }, { [RER_NAME]: rer }, { collapsed: true }).addTo(map);
+  logsLayer = L.layerGroup();
+  const LOGS_NAME = 'Registrazioni con posizione';
+  if (localStorage.getItem('precihortus-registrazioni') === 'si') logsLayer.addTo(map);
+  L.control.layers({ 'Satellite Esri': esri }, { [RER_NAME]: rer, [LOGS_NAME]: logsLayer }, { collapsed: true }).addTo(map);
+  map.on('overlayadd overlayremove', e => { if (e.name === LOGS_NAME) localStorage.setItem('precihortus-registrazioni', e.type === 'overlayadd' ? 'si' : 'no'); });
   map.on('overlayadd overlayremove', e => { if (e.name === RER_NAME) localStorage.setItem('precihortus-ortofoto', e.type === 'overlayadd' ? 'si' : 'no'); });
   L.control.scale({ imperial: false }).addTo(map);
 
   group = L.featureGroup().addTo(map);
+  // livello per la mia posizione GPS, sopra a tutto (anche ai numeri delle aiuole)
+  map.createPane('gps').style.zIndex = 660;
 
   // Inquadratura: l'ultima usata, altrimenti tutti gli elementi, altrimenti Bologna
   let view = null;
@@ -127,6 +138,7 @@ function initMap() {
 function makeLayer(f) {
   const g = f.geom;
   if (f.kind === 'tree' && g.type === 'Point') return L.circle([g.coordinates[1], g.coordinates[0]], { radius: (+f.props?.diameter || 4) / 2 });
+  if (g.type === 'Point') return L.circleMarker([g.coordinates[1], g.coordinates[0]], { radius: 7 });
   if (g.type === 'Polygon' || g.type === 'MultiPolygon') return L.polygon(L.GeoJSON.coordsToLatLngs(g.coordinates, g.type === 'Polygon' ? 1 : 2));
   if (g.type === 'LineString' || g.type === 'MultiLineString') return L.polyline(L.GeoJSON.coordsToLatLngs(g.coordinates, g.type === 'LineString' ? 0 : 1));
   return null;
@@ -146,6 +158,14 @@ function redraw() {
     ly.addTo(group);
     layers[f.id] = ly;
   }
+  // Registrazioni del registro fatte con la posizione GPS
+  logsLayer.clearLayers();
+  for (const l of S.logs) {
+    if (l.lat == null) continue;
+    L.circleMarker([l.lat, l.lon], { radius: 6, color: '#fff', weight: 2, fillColor: '#1e88e5', fillOpacity: 1, pmIgnore: true })
+      .bindPopup(`<b>${esc(TYPES[l.t]?.[0] || '')}</b> · ${nice(l.date)}${l.bed ? ' · aiuola ' + l.bed : ''}${l.q != null ? '<br>' + num(l.q, 2) + ' ' + (TYPES[l.t]?.[1] || '') : ''}${l.note ? '<br>' + esc(l.note) : ''}<br><span style="color:#777">GPS ±${num(l.acc)} m</span>`)
+      .addTo(logsLayer);
+  }
   renderFigs();
 }
 
@@ -159,6 +179,7 @@ function geomOf(ly) {
     const c = ly.getLatLng();
     return { geom: { type: 'Point', coordinates: [c.lng, c.lat] }, diameter: Math.round(ly.getRadius() * 2 * 10) / 10 };
   }
+  if (ly instanceof L.CircleMarker) { const c = ly.getLatLng(); return { geom: { type: 'Point', coordinates: [c.lng, c.lat] } }; }
   return { geom: ly.toGeoJSON().geometry };
 }
 
@@ -360,6 +381,177 @@ function createSeries() {
   map.fitBounds(L.polygon(feats.flatMap(f => L.GeoJSON.coordsToLatLngs(f.geom.coordinates[0], 0))).getBounds(), { padding: [20, 20], maxZoom: 21 });
 }
 
+/* ---------- GPS ---------- */
+const TRACK_KEY = 'precihortus-percorso'; // percorso in corso, salvato nel caso la pagina si chiuda
+let me = null;            // { dot, circle } posizione sulla mappa
+let followFirst = false;  // al primo fix centro la mappa
+let rec = null;           // percorso in registrazione: { track, line }
+let pending = null;       // geometria in attesa di essere salvata: { geom, acc, from: 'point'|'track' }
+let busyPoint = false;
+
+function gpsText(f) {
+  const l = accLevel(f.acc);
+  return `Precisione <span class="${l.cls}">±${num(f.acc)} m (${l.txt})</span>. ${GPS_NOTE}`;
+}
+
+function showMe(f) {
+  const ll = [f.lat, f.lon];
+  if (!me) {
+    me = {
+      circle: L.circle(ll, { radius: f.acc, color: '#1e88e5', weight: 1, fillColor: '#1e88e5', fillOpacity: .15, interactive: false, pmIgnore: true }).addTo(map),
+      dot: L.circleMarker(ll, { radius: 8, color: '#fff', weight: 3, fillColor: '#1e88e5', fillOpacity: 1, interactive: false, pmIgnore: true, pane: 'gps' }).addTo(map),
+    };
+  } else { me.circle.setLatLng(ll).setRadius(f.acc); me.dot.setLatLng(ll); }
+  if (followFirst) { followFirst = false; map.setView(ll, Math.max(map.getZoom(), 19)); }
+}
+
+function onGps(f, e) {
+  if (e) { $('#gpsStatus').innerHTML = `<span class="warn">${esc(errorText(e))}</span>`; return; }
+  showMe(f);
+  if (!rec && !busyPoint) $('#gpsStatus').innerHTML = gpsText(f);
+  if (rec) {
+    if (rec.track.add(f)) {
+      rec.line.addLatLng([f.lat, f.lon]);
+      localStorage.setItem(TRACK_KEY, JSON.stringify(rec.track.pts));
+    }
+    renderRec(f);
+  }
+}
+
+let offGps = null;
+function gpsToggle() {
+  if (watching()) {
+    if (rec && !confirm('Stai registrando un percorso: spegnendo il GPS lo perdi. Spegnere?')) return;
+    cancelRec(); offGps?.(); offGps = null; stopWatch();
+    if (me) { map.removeLayer(me.dot); map.removeLayer(me.circle); me = null; }
+    $('#gpsStatus').textContent = '';
+  } else {
+    if (!gpsAvailable()) { $('#gpsStatus').textContent = 'Questo browser non dà la posizione.'; return; }
+    followFirst = true;
+    offGps = onFix(onGps);
+    startWatch();
+    $('#gpsStatus').textContent = 'Cerco la posizione… (la prima volta il telefono chiede il permesso)';
+  }
+  gpsButtons();
+}
+function gpsButtons() {
+  const on = watching();
+  $('#gpsBtn').textContent = on ? 'Spegni GPS' : '📍 Attiva GPS';
+  $('#gpsBtn').classList.toggle('pri', !on);
+  ['#gpsCenter', '#gpsPoint', '#gpsTrack'].forEach(s => { $(s).hidden = !on || !!rec || !!pending; });
+}
+
+// Segna un punto: media delle posizioni per 10 secondi, stando fermi
+async function gpsPoint() {
+  busyPoint = true; gpsButtons(); $('#gpsPoint').hidden = true;
+  await keepAwake(true);
+  $('#gpsStatus').textContent = 'Stai fermo sul punto: misuro per 10 secondi…';
+  try {
+    const p = await averagePosition(10, (n, f) => { $('#gpsStatus').innerHTML = `Stai fermo sul punto: ${n} misure, ultima ±${num(f.acc)} m…`; });
+    askSave({ geom: { type: 'Point', coordinates: [p.lon, p.lat] }, acc: p.acc, from: 'point' },
+      `Punto misurato con ${p.n} letture. Precisione stimata <span class="${accLevel(p.acc).cls}">±${num(p.acc)} m</span>.`);
+  } catch (e) {
+    $('#gpsStatus').innerHTML = `<span class="warn">${esc(errorText(e))}</span>`;
+  }
+  busyPoint = false; keepAwake(false); gpsButtons();
+}
+
+// Percorso: tengo i punti mentre cammini
+function startRec(saved) {
+  rec = { track: makeTrack({ maxAcc: 20, minStep: 1.5 }), line: L.polyline([], { color: ACC, weight: 4, dashArray: '6 6', interactive: false, pmIgnore: true }).addTo(map) };
+  (saved || []).forEach(f => { rec.track.pts.push(f); rec.line.addLatLng([f.lat, f.lon]); });
+  $('#gpsRec').hidden = false;
+  keepAwake(true);
+  gpsButtons(); renderRec(lastFix());
+}
+function renderRec(f) {
+  const pts = rec.track.pts;
+  const len = length({ type: 'LineString', coordinates: pts.map(p => [p.lon, p.lat]) });
+  $('#gpsRecInfo').innerHTML = `Registrazione in corso: <b>${pts.length} punti, ${num(len, 1)} m</b>${rec.track.skipped ? ` · ${rec.track.skipped} letture scartate perché imprecise` : ''}${f ? `<br>Precisione ora: <span class="${accLevel(f.acc).cls}">±${num(f.acc)} m</span>` : ''}<br><span class="muted">Cammina piano lungo l'elemento. Tieni lo schermo acceso e l'app aperta: se il telefono si blocca, il browser smette di ricevere il GPS.</span>`;
+  $('#gpsStatus').textContent = '';
+}
+function endRec() {
+  const pts = rec.track.pts.map(p => [p.lon, p.lat]);
+  const acc = rec.track.pts.length ? Math.max(...rec.track.pts.map(p => p.acc)) : 0;
+  cancelRec();
+  if (pts.length < 2) { $('#gpsStatus').textContent = 'Percorso troppo corto: servono almeno 2 punti.'; gpsButtons(); return; }
+  askSave({ geom: { type: 'LineString', coordinates: pts }, acc: Math.round(acc), from: 'track' },
+    `Percorso di ${pts.length} punti, ${num(length({ type: 'LineString', coordinates: pts }), 1)} m (precisione peggiore ±${num(acc)} m). Se scegli un'area, il percorso viene chiuso tornando al punto di partenza.`);
+}
+function cancelRec() {
+  if (!rec) return;
+  map.removeLayer(rec.line);
+  rec = null;
+  localStorage.removeItem(TRACK_KEY);
+  $('#gpsRec').hidden = true;
+  keepAwake(false);
+  gpsButtons();
+}
+
+// Scelta di cosa diventa il punto o il percorso
+function askSave(p, info) {
+  pending = p;
+  const kinds = p.from === 'point' ? ['point', 'tree'] : ['hedge', 'drip', 'path', 'bed', 'sector', 'structure'];
+  $('#gpsKind').innerHTML = kinds.map(k => `<option value="${k}">${KINDS[k].label}${p.from === 'track' && KINDS[k].shape === 'Polygon' ? ' (area)' : ''}</option>`).join('');
+  $('#gpsName').value = '';
+  $('#gpsSaveInfo').innerHTML = info;
+  $('#gpsDiaBox').hidden = true;
+  $('#gpsSave').hidden = false;
+  $('#gpsStatus').textContent = '';
+  gpsButtons();
+  $('#gpsSave').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function savePending(e) {
+  e.preventDefault();
+  const kind = $('#gpsKind').value;
+  let geom = pending.geom;
+  if (geom.type === 'LineString' && KINDS[kind].shape === 'Polygon') {
+    const c = geom.coordinates;
+    if (c.length < 3) { $('#gpsSaveInfo').textContent = 'Per un\'area servono almeno 3 punti.'; return; }
+    geom = { type: 'Polygon', coordinates: [[...c, c[0]]] };
+  }
+  const props = { acc: pending.acc, gps: true };
+  if (kind === 'tree') props.diameter = Math.max(.5, +$('#gpsDia').value || 4);
+  if (kind === 'bed') { props.bed = nextBedNumber(); props.drip = 2; }
+  const f = { id: 'm_' + uid(), kind, name: $('#gpsName').value.trim(), geom, props };
+  pending = null;
+  $('#gpsSave').hidden = true;
+  selected = f.id;
+  saveFeature(f);
+  renderInfo();
+  gpsButtons();
+  if (watching() && lastFix()) $('#gpsStatus').innerHTML = gpsText(lastFix());
+}
+function discardPending() {
+  pending = null;
+  $('#gpsSave').hidden = true;
+  gpsButtons();
+}
+
+function initGps() {
+  $('#gpsBtn').addEventListener('click', gpsToggle);
+  $('#gpsCenter').addEventListener('click', () => { const f = lastFix(); if (f) map.setView([f.lat, f.lon], Math.max(map.getZoom(), 19)); });
+  $('#gpsPoint').addEventListener('click', gpsPoint);
+  $('#gpsTrack').addEventListener('click', () => startRec());
+  $('#gpsRecEnd').addEventListener('click', endRec);
+  $('#gpsRecCancel').addEventListener('click', () => { if (confirm('Annullare il percorso registrato?')) cancelRec(); });
+  $('#gpsSave').addEventListener('submit', savePending);
+  $('#gpsDiscard').addEventListener('click', discardPending);
+  $('#gpsKind').addEventListener('input', () => { $('#gpsDiaBox').hidden = $('#gpsKind').value !== 'tree'; });
+  // Il blocco dello schermo si perde quando l'app va in secondo piano: lo richiedo al ritorno
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && rec) keepAwake(true); });
+  // Percorso rimasto a metà (pagina chiusa o ricaricata durante la registrazione)
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(TRACK_KEY)); } catch (e) { /* niente */ }
+  if (saved?.length) {
+    localStorage.removeItem(TRACK_KEY);
+    const pts = saved.map(p => [p.lon, p.lat]);
+    if (pts.length >= 2) askSave({ geom: { type: 'LineString', coordinates: pts }, acc: Math.round(Math.max(...saved.map(p => p.acc))), from: 'track' },
+      `<b>C'è un percorso non salvato</b> di ${pts.length} punti (${num(length({ type: 'LineString', coordinates: pts }), 1)} m), interrotto prima della fine. Vuoi salvarlo?`);
+  }
+  gpsButtons();
+}
+
 /* ---------- Funzioni usate da main.js ---------- */
 let started = false;
 export function showMappa() {
@@ -379,6 +571,7 @@ export function showMappa() {
     $('#sCreate').addEventListener('click', createSeries);
     ['#sN', '#sW', '#sL', '#sC', '#sA', '#sFirst', '#sDrip', '#sSec'].forEach(s => $(s).addEventListener('input', previewSeries));
     initMap();
+    initGps();
   } else {
     map.invalidateSize();
   }
