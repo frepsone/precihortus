@@ -21,9 +21,38 @@ import { S } from '../store.js';
 import { MD, add, pd, today } from './date.js';
 import { blockOf, rot } from './rotazione.js';
 import { cvOf, cvWin, tl } from './calendario.js';
+import { RESE, cvFactor } from '../data/rese.js';
 
 const days = (a, b) => Math.round((pd(b) - pd(a)) / 864e5);
 export const plantsPerBed = c => c.file * Math.floor(S.cfg.len * 100 / c.dist);
+
+// Camminamento tra le aiuole usato per riportare le rese per ettaro alla singola pianta
+export const CORRIDOR = 0.45;
+// Zona delle rese di riferimento del terreno attuale (pianura o collina)
+export const zoneOf = () => S.sites.find(x => x.id === S.site)?.props?.zone || 'pianura';
+
+// Resa di riferimento per pianta, scarto e fallanze di una specie/cultivar (vedi data/rese.js).
+// Le rese regionali sono per ettaro di campo, camminamenti compresi: ogni pianta "occupa"
+// (larghezza aiuola + camminamento) × lunghezza aiuola / piante per aiuola.
+export function refYield(crop, cv, zone = zoneOf()) {
+  const r = RESE[crop], c = C[crop];
+  if (!r || !c) return null;
+  const est = zone === 'collina' && r[1] == null;
+  const qha = zone === 'collina' ? (r[1] ?? r[0] * 0.8) : r[0];
+  const ppb = plantsPerBed(c);
+  if (!ppb) return null;
+  const v = cv ? cvOf(crop, cv) : null, k = cvFactor(cv, v?.[1]);
+  const m2pl = (S.cfg.wid + CORRIDOR) * S.cfg.len / ppb;
+  return {
+    y: +(qha / 100 * m2pl * k.f).toPrecision(2), waste: r[3], loss: r[4], qha, kgm2: qha / 100,
+    src: r[2] === 'ER' && !est ? 'ER' : 'stima', est, note: r[5], cvf: k, zone,
+  };
+}
+// Resa per pianta attesa: quella salvata dall'utente, altrimenti quella di riferimento
+export function expectedYield(crop, cv) {
+  const s = S.sites.find(x => x.id === S.site)?.props?.yields || {};
+  return s[crop + '|' + (cv || '')] || s[crop + '|'] || (r => r && { y: r.y, waste: r.waste, loss: r.loss, ref: true })(refYield(crop, cv));
+}
 
 export function plan({ crop, cv, kgWeek, start, end, yieldPlant, waste = 0, loss = 0, interval }) {
   const c = C[crop];

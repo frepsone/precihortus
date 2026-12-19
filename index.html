@@ -207,11 +207,13 @@
       <div><label for="qKg">Kg vendibili a settimana</label><input type="number" id="qKg" min="0.1" step="0.1" inputmode="decimal" required></div>
       <div><label for="qFrom">Raccolta dal</label><input type="date" id="qFrom" required></div>
       <div><label for="qTo">al</label><input type="date" id="qTo" required></div>
+      <div><label for="qZone">Rese di riferimento</label><select id="qZone"><option value="pianura">Pianura</option><option value="collina">Collina</option></select></div>
       <div><label for="qYield" id="qYieldL">Resa per pianta (kg)</label><input type="number" id="qYield" min="0.001" step="0.01" inputmode="decimal" required></div>
       <div><label for="qWaste">Scarto del raccolto (%)</label><input type="number" id="qWaste" min="0" max="90" step="1" value="10" inputmode="numeric"></div>
       <div><label for="qLoss">Piante perse / fallanze (%)</label><input type="number" id="qLoss" min="0" max="90" step="1" value="10" inputmode="numeric"></div>
       <div><label for="qInt">Un lotto ogni</label><select id="qInt"></select></div>
     </form>
+    <p class="muted" id="qSrc" style="font-size:13px;margin:8px 0 0"></p>
     <p class="muted" id="qHelp" style="font-size:13px;margin:6px 0"></p>
     <div id="qOut"></div>
   </div>

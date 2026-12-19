@@ -5,9 +5,9 @@ import { $, esc, num } from '../util.js';
 import { MN, nice, pd } from '../logic/date.js';
 import { tl } from '../logic/calendario.js';
 import { overview, weekly, years } from '../logic/rese.js';
+import { expectedYield } from '../logic/produzione.js';
 
 const f = { crop: '', cv: '', year: '' };
-const yields = () => S.sites.find(x => x.id === S.site)?.props?.yields || {};
 const n = (v, d = 0, u = '') => v == null || !isFinite(v) ? '—' : num(v, d) + u;
 const color = crop => C[crop] ? FAM[C[crop].f][1] : 'var(--mut)';
 
@@ -31,7 +31,7 @@ function fillFilters() {
 
 // Grafico a barre dei kg per settimana (barre = raccolto registrato, contorno = previsto)
 function chart(o) {
-  const { real, exp } = weekly(o, yields());
+  const { real, exp } = weekly(o);
   const weeks = [...new Set([...Object.keys(real), ...Object.keys(exp || {})])].sort();
   if (!weeks.length) return '<p class="muted">Il grafico compare quando registri dei raccolti.</p>';
   // tutte le settimane tra la prima e l'ultima, anche quelle vuote
@@ -48,7 +48,7 @@ function chart(o) {
   return `<div class="wkchart"><div class="wkax"><span>${num(max, max < 10 ? 1 : 0)} kg</span><span>0</span></div><div class="wkbars">${bars}</div></div>
   <div class="wkmo">${months}</div>
   <p class="muted" id="prWk" style="font-size:13px;margin:4px 0">Tocca una barra per leggere il valore.</p>
-  <p class="muted" style="font-size:13px;margin:0"><span class="lg" style="background:${col}"></span> kg raccolti a settimana${exp ? ' · <span class="lg e"></span> previsti dal piano, con le rese per pianta salvate in "Pianifica da una produzione"' : ''}</p>`;
+  <p class="muted" style="font-size:13px;margin:0"><span class="lg" style="background:${col}"></span> kg raccolti a settimana${exp ? ' · <span class="lg e"></span> previsti dal piano (rese salvate da te o, se mancano, quelle di riferimento)' : ''}</p>`;
 }
 
 export function renderRese() {
@@ -56,7 +56,7 @@ export function renderRese() {
   fillFilters();
   const o = overview(f), t = o.tot;
   const what = f.cv ? `${esc(f.crop)} ${f.cv ? esc(f.cv) : ''}` : f.crop ? esc(f.crop) : 'tutte le colture';
-  const yv = yields()[f.crop + '|' + f.cv] || (f.crop ? yields()[f.crop + '|'] : null);
+  const yv = f.crop ? expectedYield(f.crop, f.cv) : null;
   const head = o.level === 'crop' ? 'Specie' : o.level === 'cv' ? 'Cultivar' : 'Coltura (aiuola, data)';
   const name = r => o.level === 'crop' ? `<span class="tag" style="background:${color(r.crop)}">${esc(r.crop)}</span>`
     : o.level === 'cv' ? (r.cv ? esc(r.cv) : '<span class="muted">non specificata</span>')
@@ -76,7 +76,7 @@ export function renderRese() {
     <div class="fig"><b>${n(t.kg, 1, ' kg')}</b><span>raccolto (lordo)</span></div>
     <div class="fig"><b>${n(t.waste, 1, ' kg')}</b><span>scarto${t.wastePct != null ? ' · ' + num(t.wastePct, 0) + '%' : ''}</span></div>
     <div class="fig"><b>${n(t.kgM2, 2, ' kg/m²')}</b><span>resa per superficie (${num(t.m2)} m², ${t.n} ${t.n === 1 ? 'coltura' : 'colture'})</span></div>
-    <div class="fig"><b>${n(t.kgPl, 2, ' kg')}</b><span>per pianta (${num(t.nPl)} piante)${yv && f.crop ? ` · attesa ${num(yv.y, 2)} kg` : ''}</span></div>
+    <div class="fig"><b>${n(t.kgPl, 2, ' kg')}</b><span>per pianta (${num(t.nPl)} piante)${yv ? ` · attesa ${num(yv.y, 2)} kg${yv.ref ? ' (riferimento)' : ''}` : ''}</span></div>
     <div class="fig"><b>${n(t.water)} L</b><span>acqua${t.lKg != null ? ' · ' + num(t.lKg, 0) + ' L per kg' : ''}</span></div>
     ${t.kgSold ? `<div class="fig"><b>${n(t.kgSold, 1, ' kg')}</b><span>venduti · ${num(t.kgSold / (t.kg || t.kgSold) * 100, 0)}% del raccolto</span></div>` : ''}
   </div>

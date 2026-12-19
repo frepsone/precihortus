@@ -5,7 +5,7 @@ import { S } from '../store.js';
 import { add, pd } from './date.js';
 import { bedArea } from './rotazione.js';
 import { tl } from './calendario.js';
-import { plantsPerBed } from './produzione.js';
+import { expectedYield, plantsPerBed } from './produzione.js';
 
 const HARV = new Set(['racc', 'vend', 'scarto']);
 
@@ -80,12 +80,12 @@ export const weekOf = d => { const x = pd(d), g = (x.getDay() + 6) % 7; return a
 
 // kg raccolti per settimana, e kg previsti dalle colture del piano con resa salvata
 // (resa per pianta distribuita in modo uniforme nei giorni di raccolta)
-export function weekly(o, yields) {
+export function weekly(o) {
   const real = {}, exp = {};
   o.logs.filter(l => l.t === 'racc').forEach(l => { const w = weekOf(l.date); real[w] = (real[w] || 0) + (+l.q || 0); });
   let anyExp = false;
   o.plants.forEach(p => {
-    const y = yields[p.crop + '|' + (p.cv || '')] || yields[p.crop + '|'], c = C[p.crop], t = tl(p);
+    const y = expectedYield(p.crop, p.cv), c = C[p.crop], t = tl(p);
     if (!y || !c || !t) return;
     anyExp = true;
     const days = Math.max(1, Math.round((pd(t.he) - pd(t.hs)) / 864e5)), perDay = plantsPerBed(c) * y.y / days;

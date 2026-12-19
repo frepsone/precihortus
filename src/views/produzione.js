@@ -4,7 +4,8 @@ import { CV } from '../data/cultivar.js';
 import { S, addPlants, saveSite } from '../store.js';
 import { $, esc, num, status, uid } from '../util.js';
 import { add, nice, today } from '../logic/date.js';
-import { assignBeds, plan } from '../logic/produzione.js';
+import { assignBeds, plan, refYield, zoneOf } from '../logic/produzione.js';
+import { REF_SRC } from '../data/rese.js';
 
 let last = null;
 const key = () => $('#qCrop').value + '|' + $('#qCv').value;
@@ -25,11 +26,25 @@ function fillInterval() {
   $('#qInt').innerHTML = opts.map(d => `<option value="${d}">${d === w ? `${d} giorni (un lotto finisce, parte il successivo)` : d % 7 ? d + ' giorni' : d / 7 + (d === 7 ? ' settimana' : ' settimane')}</option>`).join('');
   $('#qInt').value = opts.includes(prev) ? prev : (opts.find(d => w % d === 0 && d >= 14) || w);
 }
-function loadYield() {
-  const y = saved()[key()] || saved()[$('#qCrop').value + '|'];
-  $('#qYield').value = y?.y ?? '';
-  if (y?.waste != null) $('#qWaste').value = y.waste;
-  if (y?.loss != null) $('#qLoss').value = y.loss;
+// Resa, scarto e fallanze: quelli salvati per questa cultivar, altrimenti i valori di riferimento
+function loadYield(useRef) {
+  const y = useRef ? null : saved()[key()] || saved()[$('#qCrop').value + '|'];
+  const r = refYield($('#qCrop').value, $('#qCv').value, $('#qZone').value);
+  const v = y || r;
+  $('#qYield').value = v?.y ?? '';
+  $('#qWaste').value = v?.waste ?? 10;
+  $('#qLoss').value = v?.loss ?? 10;
+  srcText(y, r);
+}
+function srcText(y, r) {
+  const t = r ? `<b>Riferimento</b> per ${esc($('#qCrop').value)} in ${r.zone}: ${num(r.qha / 10, 1)} t/ha (${num(r.kgm2, 1)} kg/m² di campo) → <b>${num(r.y, 2)} kg</b> a pianta con le tue aiuole, scarto ${r.waste}%, fallanze ${r.loss}%. `
+    + (r.src === 'ER' ? `Fonte: ${REF_SRC}.` : `<span class="warn">Stima</span>${r.est ? ' (in tabella c\'è solo la pianura: collina = pianura × 0,8)' : ''}.`)
+    + (r.note ? ` ${esc(r.note.charAt(0).toUpperCase() + r.note.slice(1))}.` : '')
+    + (r.cvf.why ? ` Cultivar: ${esc(r.cvf.why)}, resa × ${num(r.cvf.f, 2)} (stima).` : '')
+    + ' Scarto e fallanze sono stime. Sono medie di aziende professionali: al primo anno o in biologico tieniti un margine.'
+    : '<span class="muted">Per questa specie non ho un valore di riferimento: mettilo tu.</span>';
+  $('#qSrc').innerHTML = (y ? `Stai usando i valori <b>salvati da te</b> (${num(y.y, 2)} kg a pianta). <button type="button" id="qRef">Usa il riferimento</button><br>` : '') + t;
+  if ($('#qRef')) $('#qRef').onclick = () => { loadYield(true); render(); };
 }
 
 function render() {
@@ -39,7 +54,7 @@ function render() {
     const c = c0.c;
     $('#qYieldL').textContent = c.w <= 25 ? 'Peso medio raccolto per pianta (kg)' : 'Resa per pianta in tutta la raccolta (kg)';
     $('#qHelp').innerHTML = `${esc(crop)}: ${c.m === 'T' ? `trapianto, ${c.v ? c.v + ' giorni in vivaio, ' : ''}` : 'semina diretta, '}raccolta dopo ${c0.toHarvest} giorni e per ${c0.w} giorni. `
-      + `La resa per pianta mettila tu, dai tuoi dati, dal catalogo del seme o dalle dispense: l'app la ricorda per questo terreno. `
+      + `Quando avrai i tuoi dati, correggi la resa: l'app la ricorda per questo terreno. `
       + `Il calcolo considera la raccolta distribuita in modo uniforme nei ${c0.w} giorni.`;
   }
   const p = plan({
@@ -88,10 +103,12 @@ export function initProduzione() {
   $('#qCrop').value = 'Lattuga';
   const y = new Date().getFullYear() + 1;
   $('#qFrom').value = `${y}-05-01`; $('#qTo').value = `${y}-09-30`;
+  $('#qZone').value = zoneOf();
   fillCv(); fillInterval(); loadYield();
+  $('#qZone').addEventListener('input', () => { const s = site(); if (s) saveSite({ ...s, props: { ...s.props, zone: $('#qZone').value } }); loadYield(); render(); });
   $('#qCrop').addEventListener('input', () => { fillCv(); fillInterval(); loadYield(); render(); });
   $('#qCv').addEventListener('input', () => { fillInterval(); loadYield(); render(); });
-  $('#qForm').addEventListener('input', e => { if (e.target.id !== 'qCrop' && e.target.id !== 'qCv') render(); });
+  $('#qForm').addEventListener('input', e => { if (!['qCrop', 'qCv', 'qZone'].includes(e.target.id)) render(); });
   $('#qForm').addEventListener('submit', e => e.preventDefault());
   render();
 }
