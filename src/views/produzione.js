@@ -86,7 +86,8 @@ function render() {
 function addToPlan() {
   const p = last; if (!p) return;
   const crop = $('#qCrop').value, cv = $('#qCv').value;
-  const list = p.batches.flatMap(b => b.bedList.map(bed => ({ k: 'p', id: 'p_' + uid() + bed, bed, crop, cv, date: b.field })));
+  // le piante del lotto vanno nelle aiuole una dopo l'altra: l'ultima può essere occupata solo in parte
+  const list = p.batches.flatMap(b => { let left = b.trans; return b.bedList.map(bed => { const n = Math.min(left, p.ppb); left -= n; return { k: 'p', id: 'p_' + uid() + bed, bed, crop, cv, date: b.field, ...(n < p.ppb ? { n } : {}) }; }); });
   if (!list.length) return;
   if (!confirm(`Aggiungo al piano ${list.length} colture di ${crop}${cv ? ' ' + cv : ''} (${p.batches.length} lotti)?`)) return;
   addPlants(list);

@@ -1,10 +1,11 @@
 // Scheda "Produzione": panoramica di rese, pesi, scarti, acqua e incassi, per specie o cultivar.
 import { C, CROPS, FAM } from '../data/catalogo.js';
-import { S } from '../store.js';
+import { S, saveSite } from '../store.js';
 import { $, esc, num } from '../util.js';
 import { MN, nice, pd } from '../logic/date.js';
 import { tl } from '../logic/calendario.js';
-import { overview, weekly, years } from '../logic/rese.js';
+import { forecast, markup, overview, priceOf, weekly, years } from '../logic/rese.js';
+import { MARKUP, PRICE_SRC } from '../data/prezzi.js';
 import { expectedYield } from '../logic/produzione.js';
 
 const f = { crop: '', cv: '', year: '' };
@@ -51,6 +52,45 @@ function chart(o) {
   <p class="muted" style="font-size:13px;margin:0"><span class="lg" style="background:${col}"></span> kg raccolti a settimana${exp ? ' · <span class="lg e"></span> previsti dal piano (rese salvate da te o, se mancano, quelle di riferimento)' : ''}</p>`;
 }
 
+// Prospetto degli incassi previsti dal piano (vendita diretta), per mese e per coltura
+function prospetto(o) {
+  const year = +f.year || new Date().getFullYear();
+  const plants = S.plants.filter(p => (!f.crop || p.crop === f.crop) && (!f.cv || (p.cv || '') === f.cv));
+  const fc = forecast(plants, o.logs, year), t = fc.tot;
+  if (!t.eur && !t.real) return `<h3 style="font-size:22px;margin:14px 0 0">Incassi previsti nel ${year}</h3><p class="muted">Il prospetto compare quando ci sono colture nel piano con raccolta nel ${year}.</p>`;
+  const max = Math.max(...fc.months.map(m => Math.max(m.eur, m.real)), 1);
+  const bar = (v, cls) => `<span class="mb ${cls}" style="width:${v / max * 100}%"></span>`;
+  const col = f.crop ? color(f.crop) : 'var(--band)';
+  const months = fc.months.map((m, i) => m.kg || m.real ? `<tr><td>${MN[i]}</td><td>${num(m.kg, 0)}</td><td>${num(m.eur, 0)}<div class="mbars" style="--c:${col}">${bar(m.eur, 'p')}${m.real ? bar(m.real, 'r') : ''}</div></td><td>${m.real ? num(m.real, 0) : '—'}</td></tr>` : '').join('');
+  const crops = fc.rows.map(r => `<tr${!f.crop ? ` data-dr="${esc(r.crop)}" class="tap"` : ''}><td><span class="tag" style="background:${color(r.crop)}">${esc(r.crop)}</span></td><td>${r.n}</td><td>${num(r.kg, 0)}</td><td>${r.price != null ? num(r.price, 2) : '—'}</td><td>${num(r.eur, 0)}</td><td>${t.eur ? num(r.eur / t.eur * 100, 0) + '%' : '—'}</td><td>${r.real ? num(r.real, 0) : '—'}</td></tr>`).join('');
+  return `<h3 style="font-size:22px;margin:14px 0 0">Incassi previsti nel ${year} (vendita diretta)</h3>
+  <div class="figs">
+    <div class="fig"><b>${num(t.eur, 0)} €</b><span>incasso previsto nell'anno</span></div>
+    <div class="fig"><b>${num(t.kg, 0)} kg</b><span>vendibili previsti (al netto degli scarti)</span></div>
+    <div class="fig"><b>${t.kg ? num(t.eur / t.kg, 2) : '—'} €/kg</b><span>prezzo medio previsto</span></div>
+    <div class="fig"><b>${num(t.real, 0)} €</b><span>incassato finora nel ${year}${t.eur ? ' · ' + num(t.real / t.eur * 100, 0) + '% del previsto' : ''}</span></div>
+  </div>
+  <h4 style="margin:10px 0 4px">Mese per mese</h4>
+  <div class="scroll"><table class="mtab"><thead><tr><th>Mese</th><th>kg previsti</th><th>€ previsti</th><th>€ incassati</th></tr></thead><tbody>${months}
+  <tr><td><b>Anno ${year}</b></td><td><b>${num(t.kg, 0)}</b></td><td><b>${num(t.eur, 0)}</b></td><td><b>${num(t.real, 0)}</b></td></tr></tbody></table></div>
+  <p class="muted" style="font-size:13px;margin:4px 0"><span class="lg" style="background:${col}"></span> € previsti · <span class="lg" style="background:var(--ink);opacity:.45"></span> € incassati (dalle vendite del Registro)</p>
+  <h4 style="margin:12px 0 4px">Per coltura</h4>
+  <div class="scroll"><table class="stack"><thead><tr><th>Coltura</th><th>Colture nel piano</th><th>kg vendibili</th><th>€/kg</th><th>€ previsti</th><th>Quota</th><th>€ incassati</th></tr></thead><tbody>${crops}</tbody></table></div>
+  <p class="muted" style="font-size:13px">Come è calcolato: per ogni coltura del piano, piante dell'aiuola × resa attesa × (1 − scarto), distribuite in modo uniforme nei giorni di raccolta, × prezzo di vendita diretta. Resa e scarto sono i tuoi, se li hai salvati in "Pianifica da una produzione", altrimenti quelli di riferimento. Le colture aggiunte da "Pianifica da una produzione" contano solo le piante necessarie, le altre un'aiuola intera.</p>
+  ${prezzi(fc)}`;
+}
+
+// Prezzi di vendita diretta, modificabili (salvati nel terreno)
+function prezzi(fc) {
+  const crops = [...new Set([...fc.rows.map(r => r.crop), ...(f.crop ? [f.crop] : [])])];
+  return `<details class="card" style="margin:12px 0 0"><summary><b>Prezzi di vendita (B2C) usati nel prospetto</b></summary>
+  <p class="muted" style="font-size:13px">Prezzo = prezzo all'ingrosso biologico × ricarico. Fonte: ${PRICE_SRC} (media di aprile, giugno e ottobre); dove manca è una stima. Il ricarico ${num(MARKUP, 1)} è una stima del margine che incassi vendendo direttamente: cambialo se vendi in modo diverso (per esempio 1 se vendi a un negozio o a un GAS ai prezzi dell'ingrosso). Lascia vuoto un prezzo per tornare al riferimento.</p>
+  <div class="row"><div style="flex:0 1 200px"><label for="prMk">Ricarico sull'ingrosso</label><input type="number" id="prMk" min="0.5" max="5" step="0.1" inputmode="decimal" value="${markup()}"></div></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Coltura</th><th>Ingrosso bio €/kg</th><th>Vendita €/kg</th></tr></thead><tbody>
+  ${crops.map(c => { const p = priceOf(c); return `<tr><td>${esc(c)}${p.note ? `<br><span class="muted" style="font-size:12px">${esc(p.note)}</span>` : ''}</td><td>${p.base != null ? num(p.base, 2) + (p.src === 'stima' ? ' (stima)' : '') : p.own ? '<span class="muted">prezzo tuo</span>' : '—'}</td><td><input type="number" min="0" step="0.1" inputmode="decimal" data-price="${esc(c)}" value="${p.own ? p.p : ''}" placeholder="${p.own ? '' : p.p ?? ''}" style="max-width:120px"></td></tr>`; }).join('')}
+  </tbody></table></div></details>`;
+}
+
 export function renderRese() {
   if (!$('#prOut')) return;
   fillFilters();
@@ -71,6 +111,7 @@ export function renderRese() {
     <div class="fig"><b>${n(t.eurM2, 2, ' €/m²')}</b><span>incasso per m² coltivato</span></div>
     <div class="fig"><b>${t.n ? n(t.eur / t.n, 2, ' €') : '—'}</b><span>incasso medio per aiuola</span></div>
   </div>
+  ${prospetto(o)}
   <h3 style="font-size:22px;margin:14px 0 0">Rese e pesi</h3>
   <div class="figs">
     <div class="fig"><b>${n(t.kg, 1, ' kg')}</b><span>raccolto (lordo)</span></div>
@@ -89,7 +130,7 @@ export function renderRese() {
     : '<tr><td colspan="10" class="muted">Nessun dato con questi filtri. Pianifica le colture in "Colture" e registra raccolti e vendite nel "Registro".</td></tr>'}
   </tbody></table></div>
   ${o.orphan.length ? `<p class="warn">${o.orphan.length} registrazioni di raccolto o vendita non sono collegate a nessuna coltura (fatte su "Tutto il terreno" o su un'aiuola vuota in quella data): non sono contate per specie, ma nel totale del Registro sì.</p>` : ''}
-  <p class="muted" style="font-size:13px">Come leggere i numeri: ogni raccolto, scarto o vendita del Registro è collegato alla coltura che scegli quando lo registri, o se non la scegli a quella presente nell'aiuola in quella data. Superficie e piante contano un'aiuola intera per ogni coltura del piano. L'acqua conta solo le irrigazioni fatte sulle singole aiuole. Il prezzo medio usa i "kg venduti" delle vendite: se non li scrivi, è stimato sui kg raccolti meno gli scarti.</p>`;
+  <p class="muted" style="font-size:13px">Come leggere i numeri: ogni raccolto, scarto o vendita del Registro è collegato alla coltura che scegli quando lo registri, o se non la scegli a quella presente nell'aiuola in quella data. Superficie e piante: quelle delle colture del piano (un'aiuola intera, se il numero di piante non è indicato). L'acqua conta solo le irrigazioni fatte sulle singole aiuole. Il prezzo medio usa i "kg venduti" delle vendite: se non li scrivi, è stimato sui kg raccolti meno gli scarti.</p>`;
 }
 
 export function initRese() {
@@ -97,6 +138,16 @@ export function initRese() {
   $('#prCv').addEventListener('input', () => { f.cv = $('#prCv').value; renderRese(); });
   $('#prYear').addEventListener('input', () => { f.year = $('#prYear').value; renderRese(); });
   $('#prReset').addEventListener('click', () => { f.crop = ''; f.cv = ''; renderRese(); });
+  // prezzi e ricarico: salvati nelle proprietà del terreno (così si sincronizzano)
+  $('#prOut').addEventListener('change', e => {
+    const s = S.sites.find(x => x.id === S.site); if (!s) return;
+    const props = { ...s.props, prices: { ...(s.props?.prices || {}) } };
+    if (e.target.id === 'prMk') { if (+e.target.value > 0) props.markup = +e.target.value; else delete props.markup; }
+    else if (e.target.dataset.price) { const c = e.target.dataset.price; if (e.target.value === '') delete props.prices[c]; else props.prices[c] = +e.target.value; }
+    else return;
+    saveSite({ ...s, props });
+    $('#prOut details')?.setAttribute('open', '');
+  });
   $('#prOut').addEventListener('click', e => {
     const w = e.target.closest('[data-wk]'); if (w) { $('#prWk').textContent = w.dataset.wk; return; }
     const r = e.target.closest('[data-dr]'); if (!r) return;

@@ -46,7 +46,8 @@ export const needsUpload = () => !!user && serverEmpty && hasAnyData();
 const toRow = {
   sites: x => ({ user_id: user.id, id: x.id, name: x.name || '', props: x.props || {} }),
   config: c => ({ user_id: user.id, site: c.site, beds: c.beds, len: c.len, wid: c.wid, y0: c.y0, slope: c.slope ?? null }),
-  plantings: p => ({ user_id: user.id, site: p.site, id: p.id, bed: +p.bed || 0, crop: p.crop, cv: p.cv || '', date: p.date }),
+  // "n" (piante) solo se c'è: serve la colonna di supabase/05-piante-per-coltura.sql
+  plantings: p => ({ user_id: user.id, site: p.site, id: p.id, bed: +p.bed || 0, crop: p.crop, cv: p.cv || '', date: p.date, ...(p.n ? { n: p.n } : {}) }),
   map_features: f => ({ user_id: user.id, site: f.site, id: f.id, kind: f.kind, name: f.name || '', geom: f.geom, props: f.props || {} }),
   logs: l => ({
     user_id: user.id, site: l.site, feat: l.feat || null, id: l.id, date: l.date, bed: +l.bed || 0, type: l.t, q: l.q == null || l.q === '' ? null : +l.q, note: l.note || '', ts: l.ts ?? null,
@@ -57,7 +58,7 @@ const toRow = {
     ...(l.kg != null ? { kg: l.kg } : {}),
   }),
 };
-const fromPlanting = r => ({ k: 'p', site: r.site, id: r.id, bed: r.bed, crop: r.crop, cv: r.cv, date: r.date });
+const fromPlanting = r => ({ k: 'p', site: r.site, id: r.id, bed: r.bed, crop: r.crop, cv: r.cv, date: r.date, ...(r.n ? { n: r.n } : {}) });
 const fromFeature = r => ({ site: r.site, id: r.id, kind: r.kind, name: r.name, geom: r.geom, props: r.props || {} });
 const fromLog = r => ({
   k: 'l', site: r.site, ...(r.feat ? { feat: r.feat } : {}), id: r.id, date: r.date, bed: r.bed, t: r.type, q: r.q == null ? null : Number(r.q), note: r.note, ts: r.ts == null ? undefined : Number(r.ts),

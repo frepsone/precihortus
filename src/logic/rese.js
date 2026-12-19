@@ -5,7 +5,8 @@ import { S } from '../store.js';
 import { add, pd } from './date.js';
 import { bedArea } from './rotazione.js';
 import { tl } from './calendario.js';
-import { expectedYield, plantsPerBed } from './produzione.js';
+import { expectedYield, plantsOf, shareOf } from './produzione.js';
+import { MARKUP, PREZZI } from '../data/prezzi.js';
 
 const HARV = new Set(['racc', 'vend', 'scarto']);
 
@@ -39,8 +40,8 @@ function figures(plants, logs) {
   const s = k => logs.filter(l => l.t === k).reduce((a, l) => a + (+l.q || 0), 0);
   const kgSold = logs.filter(l => l.t === 'vend').reduce((a, l) => a + (+l.kg || 0), 0);
   const eurWithKg = logs.filter(l => l.t === 'vend' && +l.kg > 0).reduce((a, l) => a + (+l.q || 0), 0);
-  const m2 = plants.length * bedArea();
-  const nPl = plants.reduce((a, p) => a + (C[p.crop] ? plantsPerBed(C[p.crop]) : 0), 0);
+  const m2 = plants.reduce((a, p) => a + shareOf(p), 0) * bedArea();
+  const nPl = plants.reduce((a, p) => a + plantsOf(p), 0);
   const kg = s('racc'), waste = s('scarto'), eur = s('vend'), water = s('irr') + s('fert');
   return {
     n: plants.length, m2, nPl, kg, waste, net: Math.max(0, kg - waste), eur, kgSold, water,
@@ -88,8 +89,48 @@ export function weekly(o) {
     const y = expectedYield(p.crop, p.cv), c = C[p.crop], t = tl(p);
     if (!y || !c || !t) return;
     anyExp = true;
-    const days = Math.max(1, Math.round((pd(t.he) - pd(t.hs)) / 864e5)), perDay = plantsPerBed(c) * y.y / days;
+    const days = Math.max(1, Math.round((pd(t.he) - pd(t.hs)) / 864e5)), perDay = plantsOf(p) * y.y / days;
     for (let d = t.hs; d < t.he; d = add(d, 1)) { const w = weekOf(d); exp[w] = (exp[w] || 0) + perDay; }
   });
   return { real, exp: anyExp ? exp : null };
+}
+
+// Prezzo di vendita diretta (B2C) €/kg: quello messo dall'utente, altrimenti ingrosso bio × ricarico
+const siteProps = () => S.sites.find(x => x.id === S.site)?.props || {};
+export const markup = () => siteProps().markup ?? MARKUP;
+export function priceOf(crop) {
+  const own = siteProps().prices?.[crop];
+  if (own != null) return { p: own, own: true };
+  const r = PREZZI[crop];
+  return r ? { p: Math.round(r[0] * markup() * 10) / 10, own: false, base: r[0], src: r[1], note: r[2] } : { p: null };
+}
+
+// Prospetto degli incassi previsti dal piano in un anno: kg vendibili (resa attesa × piante × (1 − scarto))
+// distribuiti in modo uniforme nei giorni di raccolta, per mese e per coltura; accanto gli incassi registrati.
+export function forecast(plants, logs, year) {
+  const months = Array.from({ length: 12 }, () => ({ kg: 0, eur: 0, real: 0 }));
+  const by = {};
+  for (const p of plants) {
+    const c = C[p.crop], t = tl(p), y = expectedYield(p.crop, p.cv);
+    if (!c || !t || !y) continue;
+    const pr = priceOf(p.crop).p || 0;
+    const days = Math.max(1, Math.round((pd(t.he) - pd(t.hs)) / 864e5));
+    const perDay = plantsOf(p) * y.y * (1 - (y.waste || 0) / 100) / days;
+    const k = by[p.crop] || (by[p.crop] = { crop: p.crop, kg: 0, eur: 0, real: 0, price: pr, n: 0 });
+    k.n++;
+    for (let d = t.hs; d < t.he; d = add(d, 1)) {
+      const x = pd(d); if (x.getFullYear() !== +year) continue;
+      months[x.getMonth()].kg += perDay; months[x.getMonth()].eur += perDay * pr;
+      k.kg += perDay; k.eur += perDay * pr;
+    }
+  }
+  for (const l of logs) {
+    if (l.t !== 'vend' || +l.date.slice(0, 4) !== +year) continue;
+    months[+l.date.slice(5, 7) - 1].real += +l.q || 0;
+    const c = cropOf(l);
+    if (c) (by[c.crop] || (by[c.crop] = { crop: c.crop, kg: 0, eur: 0, real: 0, price: priceOf(c.crop).p, n: 0 })).real += +l.q || 0;
+  }
+  const rows = Object.values(by).filter(r => r.kg || r.real).sort((a, b) => b.eur - a.eur);
+  const tot = months.reduce((a, m) => ({ kg: a.kg + m.kg, eur: a.eur + m.eur, real: a.real + m.real }), { kg: 0, eur: 0, real: 0 });
+  return { months, rows, tot };
 }

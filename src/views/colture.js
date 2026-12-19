@@ -84,7 +84,7 @@ export function renderPlants() {
   if ($('#pBedList')) renderBedPlants();
   const rows = S.plants.map(p => ({ p, t: tl(p) })).filter(x => x.t).sort((a, b) => a.t.field < b.t.field ? -1 : 1);
   $('#pTab').innerHTML = '<thead><tr><th>Aiuola</th><th>Coltura</th><th>Vivaio</th><th>In campo</th><th>Raccolta</th><th></th></tr></thead><tbody>' +
-    (rows.length ? rows.map(x => `<tr><td>${x.p.bed}</td><td><span class="tag" style="background:${FAM[x.t.c.f][1]}">${esc(x.p.crop)}</span>${x.p.cv ? '<br>' + esc(x.p.cv) : ''}</td><td>${x.t.viv ? nice(x.t.viv) : ''}</td><td>${nice(x.t.field)}</td><td>${nice(x.t.hs)} → ${nice(x.t.he)}</td><td><button type="button" data-delp="${esc(x.p.id)}">Elimina</button></td></tr>`).join('') : '<tr><td colspan="6" class="muted">Nessuna coltura ancora. Aggiungine una qui sopra.</td></tr>') + '</tbody>';
+    (rows.length ? rows.map(x => `<tr><td>${x.p.bed}</td><td><span class="tag" style="background:${FAM[x.t.c.f][1]}">${esc(x.p.crop)}</span>${x.p.cv ? '<br>' + esc(x.p.cv) : ''}${x.p.n ? `<br><span class="muted">${num(x.p.n)} piante</span>` : ''}</td><td>${x.t.viv ? nice(x.t.viv) : ''}</td><td>${nice(x.t.field)}</td><td>${nice(x.t.hs)} → ${nice(x.t.he)}</td><td><button type="button" data-delp="${esc(x.p.id)}">Elimina</button></td></tr>`).join('') : '<tr><td colspan="6" class="muted">Nessuna coltura ancora. Aggiungine una qui sopra.</td></tr>') + '</tbody>';
 }
 
 // Elenco delle colture: la famiglia prevista dalla rotazione per l'aiuola scelta va per prima
@@ -107,7 +107,7 @@ function renderBedPlants() {
   const b = +$('#pBed').value;
   const rows = S.plants.filter(p => +p.bed === b).map(p => ({ p, t: tl(p) })).filter(x => x.t).sort((a, c) => (a.t.field < c.t.field ? -1 : 1));
   $('#pBedList').innerHTML = !b ? '' : rows.length
-    ? `<b>Già nell'aiuola ${b}:</b><ul style="margin:4px 0;padding-left:20px">${rows.map(x => `<li><span class="tag" style="background:${FAM[x.t.c.f][1]}">${esc(x.p.crop)}</span>${x.p.cv ? ' ' + esc(x.p.cv) : ''} · in campo ${nice(x.t.field)}, raccolta ${nice(x.t.hs)} → ${nice(x.t.he)} <button type="button" data-delp="${esc(x.p.id)}">Elimina</button></li>`).join('')}</ul>`
+    ? `<b>Già nell'aiuola ${b}:</b><ul style="margin:4px 0;padding-left:20px">${rows.map(x => `<li><span class="tag" style="background:${FAM[x.t.c.f][1]}">${esc(x.p.crop)}</span>${x.p.cv ? ' ' + esc(x.p.cv) : ''}${x.p.n ? ` (${num(x.p.n)} piante)` : ''} · in campo ${nice(x.t.field)}, raccolta ${nice(x.t.hs)} → ${nice(x.t.he)} <button type="button" data-delp="${esc(x.p.id)}">Elimina</button></li>`).join('')}</ul>`
     : `<span class="muted">Nell'aiuola ${b} non c'è ancora nessuna coltura pianificata.</span>`;
 }
 

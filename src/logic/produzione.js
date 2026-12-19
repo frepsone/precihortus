@@ -25,6 +25,10 @@ import { RESE, cvFactor } from '../data/rese.js';
 
 const days = (a, b) => Math.round((pd(b) - pd(a)) / 864e5);
 export const plantsPerBed = c => c.file * Math.floor(S.cfg.len * 100 / c.dist);
+// Piante di una coltura del piano: quelle indicate, altrimenti l'aiuola piena
+export const plantsOf = p => C[p.crop] ? Math.min(p.n || Infinity, plantsPerBed(C[p.crop])) : 0;
+// Parte dell'aiuola occupata (1 = tutta)
+export const shareOf = p => C[p.crop] && plantsPerBed(C[p.crop]) ? plantsOf(p) / plantsPerBed(C[p.crop]) : 1;
 
 // Camminamento tra le aiuole usato per riportare le rese per ettaro alla singola pianta
 export const CORRIDOR = 0.45;
