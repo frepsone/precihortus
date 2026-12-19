@@ -14,7 +14,7 @@
     <h1>PreciHortus</h1>
     <p>Aiuole, rotazioni, calendario e registro di campo in un posto solo.</p>
     <nav id="nav">
-      <a href="#campo">Campo</a><a href="#rotazione">Rotazione</a><a href="#colture">Colture</a><a href="#calendario">Calendario</a><a href="#registro">Registro</a><a href="#impostazioni">Impostazioni</a>
+      <a href="#campo">Campo</a><a href="#mappa">Mappa</a><a href="#rotazione">Rotazione</a><a href="#colture">Colture</a><a href="#calendario">Calendario</a><a href="#registro">Registro</a><a href="#impostazioni">Impostazioni</a>
     </nav>
   </div>
 </header>
@@ -27,6 +27,44 @@
   <div class="row"><div><label for="campoData">Mostra il campo al giorno</label><input type="date" id="campoData"></div></div>
   <div id="campoBlocks"></div>
   <div class="card" id="bedInfo" hidden></div>
+</section>
+
+<section id="mappa">
+  <div class="row">
+    <div><label for="mapData">Colture al giorno</label><input type="date" id="mapData"></div>
+    <div><label for="mapKind">Cosa vuoi disegnare</label><select id="mapKind"></select></div>
+    <div style="flex:0 0 auto"><button type="button" class="pri" id="mapDraw">Disegna</button></div>
+  </div>
+  <div class="card" id="mapDrawing" hidden>
+    <p id="mapHint" style="margin:0 0 8px"></p>
+    <div class="row"><button type="button" class="pri" id="mapFinish">Fine</button><button type="button" id="mapCancel">Annulla</button></div>
+  </div>
+  <div class="row maptools">
+    <button type="button" id="mapSeriesBtn">Serie di aiuole</button>
+    <button type="button" id="mapEdit">Modifica forme</button>
+    <button type="button" id="mapMove">Sposta forme</button>
+    <button type="button" id="mapFit">Inquadra tutto</button>
+  </div>
+  <div id="map"></div>
+  <div class="card" id="mapSeries" hidden>
+    <h2 style="font-size:26px">Serie di aiuole</h2>
+    <p class="muted" style="margin:4px 0">Il pallino arancione è il primo angolo della prima aiuola: <b>tocca la mappa</b> per spostarlo. Le aiuole si affiancano verso destra, guardando nella direzione della lunghezza.</p>
+    <div class="row">
+      <div><label for="sN">Quante aiuole</label><input type="number" id="sN" min="1" max="300" value="10" inputmode="numeric"></div>
+      <div><label for="sFirst">Numero della prima</label><input type="number" id="sFirst" min="1" max="300" value="1" inputmode="numeric"></div>
+      <div><label for="sL">Lunghezza (m)</label><input type="number" id="sL" min="0.5" step="0.5" inputmode="decimal"></div>
+      <div><label for="sW">Larghezza (m)</label><input type="number" id="sW" min="0.1" step="0.05" inputmode="decimal"></div>
+      <div><label for="sC">Corridoio (m)</label><input type="number" id="sC" min="0" step="0.05" value="0.45" inputmode="decimal"></div>
+      <div><label for="sDrip">Ali gocciolanti per aiuola</label><input type="number" id="sDrip" min="0" max="10" value="2" inputmode="numeric"></div>
+      <div style="flex-basis:100%"><label for="sA">Orientamento della lunghezza: <span id="sAv">0°</span> (0° = nord-sud, 90° = est-ovest)</label><input type="range" id="sA" min="0" max="359" value="0" step="1" style="padding:0"></div>
+      <div style="flex-basis:100%"><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="sSec" checked style="width:auto;min-height:0"> Disegna anche i settori (5 aiuole ciascuno)</label></div>
+    </div>
+    <p id="sMsg" class="muted"></p>
+    <div class="row"><button type="button" class="pri" id="sCreate">Crea le aiuole</button><button type="button" id="sClose">Chiudi</button></div>
+  </div>
+  <div class="card" id="mapInfo" hidden></div>
+  <div class="figs" id="mapFigs"></div>
+  <p class="muted">Tocca un elemento per vederne la scheda. Le aiuole hanno il colore della coltura presente nel giorno scelto e il bordo del gruppo di rotazione previsto. Le misure sono calcolate dal disegno: la precisione dipende da quanto è accurato.</p>
 </section>
 
 <section id="rotazione">

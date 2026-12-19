@@ -20,15 +20,24 @@ new MutationObserver(() => {
 }).observe(document, { childList: true, subtree: true });
 
 // Navigazione tra le schede con l'indirizzo (#campo, #colture, …)
-const VIEWS = ['campo', 'rotazione', 'colture', 'calendario', 'registro', 'impostazioni'];
+const VIEWS = ['campo', 'mappa', 'rotazione', 'colture', 'calendario', 'registro', 'impostazioni'];
+// La mappa (Leaflet) è pesante: la carico solo la prima volta che serve.
+let mapMod = null, current = null;
 function route() {
   const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'campo';
+  if (current === 'mappa' && v !== 'mappa') mapMod?.leaveMappa();
+  current = v;
   VIEWS.forEach(x => $('#' + x).classList.toggle('on', x === v));
   document.querySelectorAll('#nav a').forEach(a => a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + v));
+  if (v === 'mappa') {
+    if (mapMod) mapMod.showMappa();
+    else import('./views/mappa.js').then(m => { mapMod = m; if (current === 'mappa') m.showMappa(); })
+      .catch(() => { $('#mapFigs').innerHTML = '<p class="warn">Non riesco a caricare la mappa: controlla la connessione e ricarica la pagina.</p>'; });
+  }
 }
 addEventListener('hashchange', route);
 
-function renderAll() { renderScheda(); opts(); renderCampo(); renderRot(); renderPlants(); renderCal(); renderLog(); fillCfg(); preview(); renderAccount(); }
+function renderAll() { renderScheda(); opts(); renderCampo(); renderRot(); renderPlants(); renderCal(); renderLog(); fillCfg(); preview(); renderAccount(); mapMod?.renderMappa(); }
 onRender(renderAll);
 
 initCampo();

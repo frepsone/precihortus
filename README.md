@@ -16,7 +16,8 @@ Poi apri http://localhost:5173/precihortus/
 - `index.html` – la pagina (schede Campo, Rotazione, Colture, Calendario, Registro, Impostazioni)
 - `src/data/` – catalogo delle specie e cultivar Orto Mio 2025
 - `src/logic/` – date, rotazione, calcolo di vivaio/trapianto/raccolta/lavorazioni
-- `src/views/` – il codice di ciascuna schermata
+- `src/views/` – il codice di ciascuna schermata (la Mappa, `mappa.js`, si carica solo quando la apri)
+- `src/logic/geo.js` – aree, lunghezze e generazione delle serie di aiuole
 - `src/store.js` – dati sul dispositivo (localStorage), coda delle modifiche e backup
 - `src/sync.js` – login via email e sincronizzazione con Supabase
 - `src/config.js` – indirizzo del progetto Supabase e chiave publishable (pubblica)
@@ -24,3 +25,10 @@ Poi apri http://localhost:5173/precihortus/
 - `legacy/index.html` – la versione originale, tenuta come riferimento
 
 Ogni push sul ramo `main` pubblica l'app su GitHub Pages (`.github/workflows/deploy.yml`).
+
+## Mappa: fonti delle immagini
+
+- Satellite: Esri World Imagery (attribuzione mostrata sulla mappa).
+- Ortofoto 2023-24 della Regione Emilia-Romagna, licenza CC BY 4.0 (WMS `RER2023_24_RGB`,
+  [scheda sul Geoportale](https://geoportale.regione.emilia-romagna.it/servizi/servizi-ogc/elenco-capabilities-dei-servizi-wms/cartografia-di-base/service-47)).
+  Non copre tutta la regione: dove manca si vede il satellite.

@@ -6,6 +6,7 @@ import { add, nice, pd, today } from '../logic/date.js';
 import { BL, blockOf, bedArea, rot, secOf } from '../logic/rotazione.js';
 import { activeOn, ops, tl } from '../logic/calendario.js';
 import { preview } from './colture.js';
+import { nav } from '../nav.js';
 
 let selBed = null;
 
@@ -45,9 +46,18 @@ function renderBed(b) {
   <p class="muted">Famiglia prevista nel ${y}: <b>${FAM[rot(bl, y)][0]}</b> · ${num(bedArea(), 2)} m²</p>
   <div class="figs"><div class="fig"><b>${num(s('irr') + s('fert'))} L</b><span>acqua</span></div><div class="fig"><b>${num(s('racc'), 1)} kg</b><span>raccolto</span></div><div class="fig"><b>${num(s('vend'), 2)} €</b><span>incasso · ${num(s('vend') / bedArea(), 2)} €/m²</span></div></div>
   ${ps.length ? '<ul>' + ps.map(x => { const nx = ops(x.t.c).map(o => [add(x.p.date, o[0]), o[1]]).find(o => o[0] >= today()); return `<li><b>${esc(x.p.crop)}${x.p.cv ? ' ' + esc(x.p.cv) : ''}</b>: in campo ${nice(x.t.field)}, raccolta ${nice(x.t.hs)} → ${nice(x.t.he)}${nx ? `<br><span class="muted">Prossima lavorazione ${nice(nx[0])}: ${esc(nx[1])}</span>` : ''}</li>`; }).join('') + '</ul>' : '<p class="muted">Nessuna coltura pianificata.</p>'}
-  <div class="row"><button type="button" class="pri" id="bedAdd">Pianifica una coltura qui</button><button type="button" id="bedLog">Registra un dato</button></div>`;
+  <div class="row"><button type="button" class="pri" id="bedAdd">Pianifica una coltura qui</button><button type="button" id="bedLog">Registra un dato</button>${S.features.some(f => f.kind === 'bed' && +f.props?.bed === b) ? '<button type="button" id="bedMap">Mostra sulla mappa</button>' : ''}</div>`;
   $('#bedAdd').onclick = () => { $('#pBed').value = b; location.hash = 'colture'; preview(); };
   $('#bedLog').onclick = () => { $('#lBed').value = b; location.hash = 'registro'; };
+  if ($('#bedMap')) $('#bedMap').onclick = () => { nav.focusBed = b; location.hash = 'mappa'; };
+}
+
+// Apre il Campo con la scheda dell'aiuola b (usata dalla Mappa)
+export function openBed(b) {
+  selBed = b;
+  location.hash = 'campo';
+  renderCampo();
+  setTimeout(() => $('#bedInfo').scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50);
 }
 
 export function initCampo() {

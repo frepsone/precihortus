@@ -21,6 +21,7 @@ export const S = {
   cfg: { ...DEF, ...(saved.cfg || {}) },
   plants: Array.isArray(saved.plants) ? saved.plants : [],
   logs: Array.isArray(saved.logs) ? saved.logs : [],
+  features: Array.isArray(saved.features) ? saved.features : [], // elementi della mappa
 };
 
 export const save = () => write(LK, S);
@@ -65,6 +66,18 @@ export function addPlant(doc) { S.plants.push(doc); enqueue('plantings', doc.id,
 export function removePlant(id) { S.plants = S.plants.filter(x => x.id !== id); enqueue('plantings', id, 'del'); return commit(); }
 export function addLog(doc) { S.logs.push(doc); enqueue('logs', doc.id, 'up', doc); return commit(); }
 export function removeLog(id) { S.logs = S.logs.filter(x => x.id !== id); enqueue('logs', id, 'del'); return commit(); }
+export function saveFeature(f) {
+  S.features = S.features.filter(x => x.id !== f.id).concat(f);
+  enqueue('map_features', f.id, 'up', f);
+  return commit();
+}
+export function saveFeatures(list) {
+  const ids = new Set(list.map(f => f.id));
+  S.features = S.features.filter(x => !ids.has(x.id)).concat(list);
+  list.forEach(f => enqueue('map_features', f.id, 'up', f));
+  return commit();
+}
+export function removeFeature(id) { S.features = S.features.filter(x => x.id !== id); enqueue('map_features', id, 'del'); return commit(); }
 export function setCfg(cfg) { S.cfg = { ...S.cfg, ...cfg }; enqueue('config', 'cfg', 'up', S.cfg); return commit(); }
 
 // Mette in coda tutti i dati presenti (per caricarli online la prima volta)
@@ -72,6 +85,7 @@ export function enqueueAll() {
   enqueue('config', 'cfg', 'up', S.cfg);
   S.plants.forEach(p => enqueue('plantings', p.id, 'up', p));
   S.logs.forEach(l => enqueue('logs', l.id, 'up', l));
+  S.features.forEach(f => enqueue('map_features', f.id, 'up', f));
   changeFn();
 }
 
@@ -81,9 +95,10 @@ export function replaceFromServer(d) {
   S.cfg = { ...DEF, ...(d.cfg || {}), k: 'cfg', id: 'cfg' };
   S.plants = d.plants;
   S.logs = d.logs;
+  S.features = d.features;
   for (const e of Object.values(queue)) {
     if (e.table === 'config') { S.cfg = { ...S.cfg, ...e.item }; continue; }
-    const list = e.table === 'plantings' ? 'plants' : 'logs';
+    const list = { plantings: 'plants', logs: 'logs', map_features: 'features' }[e.table];
     S[list] = S[list].filter(x => x.id !== e.id);
     if (e.op === 'up') S[list].push(e.item);
   }
@@ -93,25 +108,28 @@ export function replaceFromServer(d) {
 
 // Svuota i dati del dispositivo (all'uscita dall'account)
 export function resetLocal() {
-  S.cfg = { ...DEF }; S.plants = []; S.logs = [];
+  S.cfg = { ...DEF }; S.plants = []; S.logs = []; S.features = [];
   clearPending();
   save();
   renderAll();
 }
 
 /* ---------- Backup ---------- */
-// Formato della versione legacy: {cfg, plants, logs}
-export const backup = () => JSON.stringify({ cfg: S.cfg, plants: S.plants, logs: S.logs });
+// Formato della versione legacy: {cfg, plants, logs}, più "features" (la mappa) se presente
+export const backup = () => JSON.stringify({ cfg: S.cfg, plants: S.plants, logs: S.logs, features: S.features });
 
 export function importData(d) {
   if (!d || !Array.isArray(d.plants) || !Array.isArray(d.logs)) throw new Error('formato');
   // Ciò che c'era prima va cancellato anche online…
   S.plants.forEach(p => enqueue('plantings', p.id, 'del'));
   S.logs.forEach(l => enqueue('logs', l.id, 'del'));
+  // La mappa viene sostituita solo se il backup la contiene (i backup della vecchia app non l'hanno)
+  if (Array.isArray(d.features)) S.features.forEach(f => enqueue('map_features', f.id, 'del'));
   // …e sostituito dal contenuto del backup.
   S.cfg = { ...DEF, ...(d.cfg || {}), k: 'cfg', id: 'cfg' };
   S.plants = d.plants.filter(p => p && p.id && p.k === 'p');
   S.logs = d.logs.filter(l => l && l.id && l.k === 'l');
+  if (Array.isArray(d.features)) S.features = d.features.filter(f => f && f.id && f.kind && f.geom);
   enqueueAll();
   if (!commit()) throw new Error('salvataggio');
 }

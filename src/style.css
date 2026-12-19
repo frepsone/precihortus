@@ -60,3 +60,11 @@ main section{display:none;padding-bottom:48px}main section.on{display:block}
 .ev .d{width:64px;flex:none;font-weight:600}
 .ev.late{border-color:var(--acc)}
 [hidden]{display:none!important}
+/* Mappa */
+#map{height:62vh;min-height:360px;border-radius:14px;margin:10px 0;border:1px solid var(--line);z-index:0}
+.maptools{margin-top:8px}.maptools button{flex:1 1 auto}
+.leaflet-container{font:14px/1.4 Barlow,system-ui,sans-serif}
+.leaflet-tooltip.bedlbl{background:#000a;color:#fff;border:0;box-shadow:none;padding:0 4px;font-weight:600}
+.leaflet-tooltip.bedlbl::before{display:none}
+.lowzoom .bedlbl{display:none}
+.leaflet-control-layers-base label{font-size:15px;padding:4px 0}

@@ -29,15 +29,17 @@ export function syncText() {
   if (n) return `${n} modifiche da sincronizzare`;
   return 'Sincronizzato';
 }
-export const needsUpload = () => !!user && serverEmpty && (S.plants.length > 0 || S.logs.length > 0);
+export const needsUpload = () => !!user && serverEmpty && (S.plants.length > 0 || S.logs.length > 0 || S.features.length > 0);
 
 /* ---------- Conversione tra il formato dell'app e le tabelle ---------- */
 const toRow = {
   config: c => ({ user_id: user.id, beds: c.beds, len: c.len, wid: c.wid, y0: c.y0 }),
   plantings: p => ({ user_id: user.id, id: p.id, bed: +p.bed || 0, crop: p.crop, cv: p.cv || '', date: p.date }),
+  map_features: f => ({ user_id: user.id, id: f.id, kind: f.kind, name: f.name || '', geom: f.geom, props: f.props || {} }),
   logs: l => ({ user_id: user.id, id: l.id, date: l.date, bed: +l.bed || 0, type: l.t, q: l.q == null || l.q === '' ? null : +l.q, note: l.note || '', ts: l.ts ?? null }),
 };
 const fromPlanting = r => ({ k: 'p', id: r.id, bed: r.bed, crop: r.crop, cv: r.cv, date: r.date });
+const fromFeature = r => ({ id: r.id, kind: r.kind, name: r.name, geom: r.geom, props: r.props || {} });
 const fromLog = r => ({ k: 'l', id: r.id, date: r.date, bed: r.bed, t: r.type, q: r.q == null ? null : Number(r.q), note: r.note, ts: r.ts == null ? undefined : Number(r.ts) });
 
 // Supabase restituisce al massimo 1000 righe per volta: scarico a pagine.
@@ -54,7 +56,7 @@ async function fetchAll(table) {
 /* ---------- Invio della coda ---------- */
 async function flush() {
   const entries = pendingEntries();
-  for (const table of ['config', 'plantings', 'logs']) {
+  for (const table of ['config', 'plantings', 'logs', 'map_features']) {
     const mine = entries.filter(e => e.table === table);
     const ups = mine.filter(e => e.op === 'up'), dels = mine.filter(e => e.op === 'del');
     for (let i = 0; i < ups.length; i += 500) {
@@ -74,14 +76,15 @@ async function flush() {
 
 /* ---------- Scaricamento dei dati ---------- */
 async function pull() {
-  const [cfgRows, plantings, logs] = await Promise.all([fetchAll('config'), fetchAll('plantings'), fetchAll('logs')]);
-  serverEmpty = !cfgRows.length && !plantings.length && !logs.length;
+  const [cfgRows, plantings, logs, features] = await Promise.all([fetchAll('config'), fetchAll('plantings'), fetchAll('logs'), fetchAll('map_features')]);
+  serverEmpty = !cfgRows.length && !plantings.length && !logs.length && !features.length;
   if (serverEmpty) return; // niente online: tengo i dati del dispositivo
   const c = cfgRows[0];
   replaceFromServer({
     cfg: c ? { ...DEF, beds: c.beds, len: Number(c.len), wid: Number(c.wid), y0: c.y0 } : { ...DEF },
     plants: plantings.map(fromPlanting),
     logs: logs.map(fromLog),
+    features: features.map(fromFeature),
   });
 }
 
