@@ -36,7 +36,7 @@ Nel legacy i dati si salvano con `claude.use("db")`, che **fuori da Claude non e
 2. **Mappa.** Satellite, disegno di aiuole (anche generazione automatica di una serie di aiuole con larghezza, lunghezza, corridoio e orientamento), settori, camminamenti, siepi, alberi (punto + diametro chioma), strutture, linee irrigue. Le aiuole sulla mappa sono collegate a quelle del piano: colore della coltura del giorno e scheda al tocco. Calcolo di superfici, metri di siepe e di ala gocciolante.
 3. **GPS.** Posizione sulla mappa, registrazione di punti e percorsi (per esempio camminando lungo una siepe), registrazioni del registro con posizione.
 4. **Offline completo.** Installabile sul telefono, coda di sincronizzazione, avviso dei dati non ancora sincronizzati.
-5. **Più siti.** Più terreni separati (orto di Sabbiuno, azienda di Guiglia), ciascuno con la sua mappa e il suo piano.
+5. **Più siti.** Più terreni separati (orto di Sabbiuno, azienda di Guiglia), ciascuno con la sua mappa e il suo piano. **Pendenza** (deciso con l'utente): campo "pendenza %" su aree e aiuole, superficie reale = pianta × √(1+p²), correzione di ala gocciolante e lunghezze lungo la pendenza; poi eventualmente pendenza automatica dal DTM regionale (verificare servizio e licenza sul Geoportale). Le misure attuali sono in pianta (come catasto e PAC).
 6. **Dopo:** fertilizzazione da analisi del suolo, dati da sensori (ESP32 → Supabase), catalogo colture modificabile.
 
 ## Regole di lavoro
