@@ -103,3 +103,5 @@ main section{display:none;padding-bottom:48px}main section.on{display:block}
 .zonelegend i{display:inline-block;width:16px;height:10px;border:3px dashed;margin-right:6px;vertical-align:middle}
 .zonelegend span{opacity:.6}
 .lowzoom .zonelbl{font-size:11px}
+/* Pulsanti "+" alle estremità delle serie di aiuole */
+.plusbtn{background:#e8643c;color:#fff;border:3px solid #fff;border-radius:50%;font:700 24px/28px sans-serif;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.5)}

@@ -12,7 +12,7 @@ import { $, esc, num, uid } from '../util.js';
 import { nice, pd, today } from '../logic/date.js';
 import { BL, blockOf, rot, secOf } from '../logic/rotazione.js';
 import { activeOn } from '../logic/calendario.js';
-import { area, bedSeries, length, longestSide, longestSideAzimuth, toLonLat, toXY } from '../logic/geo.js';
+import { area, bedSeries, length, longestSide, longestSideAzimuth, pointInPolygon, toLonLat, toXY } from '../logic/geo.js';
 import { DTM_CREDIT, areaSlope, aspectName, lineProfile, pointElevation, slopeFactor } from '../logic/dtm.js';
 import { GPS_NOTE, accLevel, available as gpsAvailable, averagePosition, errorText, keepAwake, lastFix, makeTrack, onFix, startWatch, stopWatch, watching } from '../logic/gps.js';
 import { TYPES } from '../data/catalogo.js';
@@ -172,7 +172,7 @@ function initMap() {
   map.attributionControl.addAttribution(DTM_CREDIT);
   map.on('moveend', () => localStorage.setItem(viewKey(), JSON.stringify({ c: map.getCenter(), z: map.getZoom() })));
   const lowZoom = () => map.getContainer().classList.toggle('lowzoom', map.getZoom() < 19);
-  map.on('zoomend', () => { lowZoom(); restyle(); }); lowZoom();
+  map.on('zoomend', () => { lowZoom(); restyle(); drawPlus(); }); lowZoom();
 
   // Disegno (Leaflet-Geoman), in italiano e senza la sua barra: usiamo i nostri pulsanti
   map.pm.setLang('it');
@@ -284,6 +284,7 @@ function redraw() {
     layers[f.id] = ly;
   }
   drawZones();
+  drawPlus();
   // Registrazioni del registro fatte con la posizione GPS
   logsLayer.clearLayers();
   for (const l of S.logs) {
@@ -395,6 +396,7 @@ function startDraw() {
   $('#mapHint').textContent = KINDS[kind].hint;
   $('#mapDrawing').hidden = false;
   select(null);
+  drawPlus();
   $('#mapDrawing').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
@@ -408,13 +410,13 @@ function stopModes() {
 function toggleEdit() {
   const on = map.pm.globalEditModeEnabled();
   stopModes();
-  if (!on) { closeSeries(); closeGroup(); select(null); map.pm.enableGlobalEditMode(); $('#mapEdit').textContent = 'Fine modifiche'; }
+  if (!on) { closeSeries(); closeGroup(); select(null); map.pm.enableGlobalEditMode(); $('#mapEdit').textContent = 'Fine modifiche'; drawPlus(); }
   else redraw();
 }
 function toggleMove() {
   const on = map.pm.globalDragModeEnabled();
   stopModes();
-  if (!on) { closeSeries(); closeGroup(); select(null); map.pm.enableGlobalDragMode(); $('#mapMove').textContent = 'Fine spostamento'; }
+  if (!on) { closeSeries(); closeGroup(); select(null); map.pm.enableGlobalDragMode(); $('#mapMove').textContent = 'Fine spostamento'; drawPlus(); }
   else redraw();
 }
 
@@ -594,6 +596,92 @@ function createSeries() {
   map.fitBounds(L.polygon(feats.flatMap(f => L.GeoJSON.coordsToLatLngs(f.geom.coordinates[0], 0))).getBounds(), { padding: [20, 20], maxZoom: 21 });
 }
 
+/* ---------- Settori senza aiuole ---------- */
+// Un settore è "vuoto" se nessuna aiuola (escluse quelle in "without") ha il centro dentro di lui
+function emptySectors(without = new Set()) {
+  const centers = S.features.filter(f => f.kind === 'bed' && !without.has(f.id) && f.geom.type === 'Polygon').map(f => {
+    const r = f.geom.coordinates[0].slice(0, -1);
+    return [r.reduce((s, p) => s + p[0], 0) / r.length, r.reduce((s, p) => s + p[1], 0) / r.length];
+  });
+  return S.features.filter(f => f.kind === 'sector' && !centers.some(c => pointInPolygon(c, f.geom)));
+}
+function cleanSectors() {
+  const list = emptySectors();
+  if (!list.length) { $('#mapDtmMsg').textContent = 'Nessun settore vuoto.'; return; }
+  if (!confirm(`Eliminare ${list.length} settori che non contengono aiuole?`)) return;
+  removeFeatures(list.map(f => f.id));
+  $('#mapDtmMsg').textContent = `Eliminati ${list.length} settori vuoti.`;
+}
+
+/* ---------- Serie di aiuole e pulsanti "+" alle estremità ---------- */
+// Riconosco le serie: aiuole con stessa direzione e misure, affiancate una dopo l'altra.
+// A ogni estremità compare un "+": toccandolo si aggiunge un'aiuola uguale in quella direzione.
+let plusLayer = null;
+function findSeries() {
+  const beds = S.features.filter(f => f.kind === 'bed' && f.geom.type === 'Polygon');
+  if (!beds.length) return [];
+  const o = beds[0].geom.coordinates[0][0];
+  const B = beds.map(f => {
+    const r = f.geom.coordinates[0].slice(0, -1).map(p => toXY(o, p));
+    const len = longestSide(f.geom), az = (longestSideAzimuth(f.geom) ?? 0) % 180, t = az * Math.PI / 180;
+    return { f, c: [r.reduce((s, p) => s + p[0], 0) / r.length, r.reduce((s, p) => s + p[1], 0) / r.length], len, wid: len ? area(f.geom) / len : 0, az,
+      u: [Math.sin(t), Math.cos(t)], v: [Math.cos(t), -Math.sin(t)] };
+  });
+  const parent = B.map((_, i) => i), find = i => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) {
+    const a = B[i], b = B[j];
+    const da = Math.abs(a.az - b.az); if (Math.min(da, 180 - da) > 3) continue;
+    if (Math.abs(a.len - b.len) > .5 || Math.abs(a.wid - b.wid) > .15) continue;
+    const d = [b.c[0] - a.c[0], b.c[1] - a.c[1]];
+    const along = Math.abs(d[0] * a.u[0] + d[1] * a.u[1]), across = Math.abs(d[0] * a.v[0] + d[1] * a.v[1]);
+    if (along < 1 && across > a.wid * .9 && across < a.wid + 3) parent[find(i)] = find(j);
+  }
+  const groups = {};
+  B.forEach((b, i) => (groups[find(i)] ||= []).push(b));
+  return Object.values(groups).map(list => {
+    const { v } = list[0];
+    list.forEach(b => { b.pv = b.c[0] * v[0] + b.c[1] * v[1]; });
+    list.sort((a, b) => a.pv - b.pv);
+    const n = list.length;
+    const step = n > 1 ? (list[n - 1].pv - list[0].pv) / (n - 1) : list[0].wid + 0.45;
+    return { o, list, v, step };
+  });
+}
+function drawPlus() {
+  if (!map) return;
+  if (!plusLayer) plusLayer = L.layerGroup().addTo(map);
+  plusLayer.clearLayers();
+  if (map.getZoom() < 18 || editing() || gen || grp?.placing) return;
+  for (const sr of findSeries()) {
+    for (const side of [-1, 1]) {
+      const end = side < 0 ? sr.list[0] : sr.list.at(-1);
+      // a un terzo della lunghezza, per non coprire i numeri delle aiuole (che stanno al centro)
+      const { u } = end, off = end.len * .3;
+      const [lon, lat] = toLonLat(sr.o, [end.c[0] + sr.v[0] * sr.step * side + u[0] * off, end.c[1] + sr.v[1] * sr.step * side + u[1] * off]);
+      L.marker([lat, lon], {
+        icon: L.divIcon({ className: 'plusbtn', html: '+', iconSize: [34, 34] }),
+        title: 'Aggiungi un\'aiuola uguale da questa parte', keyboard: true, pmIgnore: true, zIndexOffset: 500,
+      }).on('click', e => { L.DomEvent.stop(e); addBedAt(sr, side); }).addTo(plusLayer);
+    }
+  }
+}
+function addBedAt(sr, side) {
+  const end = side < 0 ? sr.list[0] : sr.list.at(-1);
+  const dx = sr.v[0] * sr.step * side, dy = sr.v[1] * sr.step * side;
+  const ring = end.f.geom.coordinates[0].map(p => { const [x, y] = toXY(sr.o, p); return toLonLat(sr.o, [x + dx, y + dy]); });
+  // numero: quello dopo (o prima) dell'aiuola all'estremità, se libero; altrimenti il primo libero del piano
+  const used = new Set(S.features.filter(f => f.kind === 'bed').map(f => +f.props?.bed));
+  const nums = sr.list.map(b => +b.f.props?.bed).filter(Boolean);
+  const grows = nums.length > 1 ? Math.sign(+sr.list.at(-1).f.props?.bed - +sr.list[0].f.props?.bed) || 1 : 1;
+  let nb = +end.f.props?.bed ? +end.f.props.bed + side * grows : 0;
+  if (!nb || nb < 1 || used.has(nb)) nb = nextBedNumber();
+  const props = clearDtm({ ...end.f.props, bed: nb });
+  const f = { id: 'm_' + uid(), kind: 'bed', name: '', geom: { type: 'Polygon', coordinates: [ring] }, props };
+  saveFeature(f);
+  if (grp) { grp.ids.add(f.id); renderGroup(); restyle(); }
+  $('#mapDtmMsg').innerHTML = nb ? `Aggiunta l'aiuola ${nb}${nb > S.cfg.beds ? ` <span class="warn">(il piano ha solo ${S.cfg.beds} aiuole: aumenta il numero in Impostazioni)</span>` : ''}.` : '<span class="warn">Aggiunta un\'aiuola senza numero: il piano è pieno, aumenta il numero di aiuole in Impostazioni.</span>';
+}
+
 /* ---------- Modifica in gruppo delle aiuole ---------- */
 // Tocchi le aiuole per sceglierle (o le scegli per numero), poi cambi tutte insieme:
 // dati (ali, pendenza), numerazione, forma e misure, posizione e rotazione, eliminazione.
@@ -752,6 +840,7 @@ function nudge(dx, dy, rot) { saveFeatures(transform(dx, dy, rot)); renderGroup(
 function startPlacing() {
   grp.placing = true;
   map.getContainer().classList.add('placing');
+  drawPlus();
   $('#gMsg').innerHTML = '<b>Tocca la mappa</b> nel punto dove vuoi il centro delle aiuole scelte.';
   $('#map').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
@@ -765,8 +854,9 @@ function moveGroupTo(ll) {
 
 function deleteGroup() {
   const beds = grpBeds();
-  if (!confirm(`Eliminare dalla mappa ${beds.length} aiuole? Le colture del piano e il registro restano (sono legati al numero dell'aiuola).`)) return;
-  removeFeatures(beds.map(f => f.id));
+  if (!confirm(`Eliminare dalla mappa ${beds.length} aiuole? Le colture del piano e il registro restano (sono legati al numero dell'aiuola). I settori che restano senza aiuole vengono eliminati anch'essi.`)) return;
+  const ids = new Set(beds.map(f => f.id));
+  removeFeatures([...ids, ...emptySectors(ids).map(f => f.id)]);
   grp.ids.clear();
   renderGroup(); restyle();
   $('#gMsg').textContent = `Eliminate ${beds.length} aiuole dalla mappa.`;
@@ -999,6 +1089,7 @@ export function showMappa() {
     $('#mapMove').addEventListener('click', toggleMove);
     $('#mapFit').addEventListener('click', fitAll);
     $('#mapDtm').addEventListener('click', dtmAll);
+    $('#mapClean').addEventListener('click', cleanSectors);
     $('#mapSearch').addEventListener('submit', searchPlace);
     $('#mapSeriesBtn').addEventListener('click', openSeries);
     initGroup();
