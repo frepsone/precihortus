@@ -49,7 +49,7 @@ function renderBed(b) {
   const s = k => lg.filter(l => l.t === k).reduce((a, l) => a + (+l.q || 0), 0);
   box.hidden = false;
   box.innerHTML = `<h2 style="font-size:28px">Aiuola ${b} · settore ${secOf(b)} · blocco ${BL[bl]}</h2>
-  <p class="muted">Famiglia prevista nel ${y}: <b>${FAM[rot(bl, y)][0]}</b> · ${num(bedArea(), 2)} m²</p>
+  <p class="muted">${(z => z ? `Zona <b>${esc(z)}</b> · ` : '')(S.features.find(f => f.kind === 'bed' && +f.props?.bed === b && f.props?.zone)?.props.zone)}Famiglia prevista nel ${y}: <b>${FAM[rot(bl, y)][0]}</b> · ${num(bedArea(), 2)} m²</p>
   <div class="figs"><div class="fig"><b>${num(s('irr') + s('fert'))} L</b><span>acqua</span></div><div class="fig"><b>${num(s('racc'), 1)} kg</b><span>raccolto</span></div><div class="fig"><b>${num(s('vend'), 2)} €</b><span>incasso · ${num(s('vend') / bedArea(), 2)} €/m²</span></div></div>
   ${ps.length ? '<ul>' + ps.map(x => { const nx = ops(x.t.c).map(o => [add(x.p.date, o[0]), o[1]]).find(o => o[0] >= today()); return `<li><b>${esc(x.p.crop)}${x.p.cv ? ' ' + esc(x.p.cv) : ''}</b>: in campo ${nice(x.t.field)}, raccolta ${nice(x.t.hs)} → ${nice(x.t.he)}${nx ? `<br><span class="muted">Prossima lavorazione ${nice(nx[0])}: ${esc(nx[1])}</span>` : ''}</li>`; }).join('') + '</ul>' : '<p class="muted">Nessuna coltura pianificata.</p>'}
   <div class="row"><button type="button" class="pri" id="bedAdd">Pianifica una coltura qui</button><button type="button" id="bedLog">Registra un dato</button>${S.features.some(f => f.kind === 'bed' && +f.props?.bed === b) ? '<button type="button" id="bedMap">Mostra sulla mappa</button>' : ''}</div>`;

@@ -77,6 +77,7 @@
   </div>
   <div class="row maptools">
     <button type="button" id="mapSeriesBtn">Serie di aiuole</button>
+    <button type="button" id="mapGroupBtn">Modifica in gruppo</button>
     <button type="button" id="mapEdit">Modifica forme</button>
     <button type="button" id="mapMove">Sposta forme</button>
     <button type="button" id="mapDtm">⛰️ Pendenze dal DTM</button>
@@ -99,6 +100,65 @@
     </div>
     <p id="sMsg" class="muted"></p>
     <div class="row"><button type="button" class="pri" id="sCreate">Crea le aiuole</button><button type="button" id="sClose">Chiudi</button></div>
+  </div>
+  <div class="card" id="mapGroup" hidden>
+    <h2 style="font-size:26px">Modifica in gruppo</h2>
+    <p id="gInfo" style="margin:4px 0"></p>
+    <div class="row">
+      <div><label for="gFrom">Dall'aiuola n.</label><input type="number" id="gFrom" min="1" inputmode="numeric" placeholder="vuoto = tutte"></div>
+      <div><label for="gTo">alla n.</label><input type="number" id="gTo" min="1" inputmode="numeric"></div>
+      <div style="flex:0 0 auto"><button type="button" id="gPick">Scegli</button></div>
+      <div style="flex:0 0 auto"><button type="button" id="gNone">Togli tutte</button></div>
+      <div hidden><label for="gZonePick">Oppure tutta una zona</label><select id="gZonePick"></select></div>
+    </div>
+    <div id="gTools" hidden>
+      <h3 class="gh">Zona</h3>
+      <p class="muted" style="margin:0">Un nome per riconoscere il gruppo (es. Precoci, Tardive): sulla mappa avrà un contorno colorato con il nome.</p>
+      <div class="row">
+        <div><label for="gZone">Nome della zona</label><input id="gZone" list="gZoneList" maxlength="40" placeholder="es. Precoci"><datalist id="gZoneList"></datalist></div>
+        <div style="flex:0 0 auto"><button type="button" class="pri" id="gZoneSet">Metti nella zona</button></div>
+        <div style="flex:0 0 auto"><button type="button" id="gZoneDel">Togli dalla zona</button></div>
+      </div>
+      <h3 class="gh">Dati</h3>
+      <p class="muted" style="margin:0">Lascia vuoto quello che non vuoi cambiare.</p>
+      <div class="row">
+        <div><label for="gDrip">Ali gocciolanti</label><input type="number" id="gDrip" min="0" max="10" inputmode="numeric"></div>
+        <div><label for="gSlope">Pendenza (%)</label><input type="number" id="gSlope" min="0" max="200" step="0.1" inputmode="decimal"></div>
+        <div style="flex:0 0 auto"><button type="button" class="pri" id="gData">Applica</button></div>
+        <div style="flex:0 0 auto"><button type="button" id="gNoSlope">Togli pendenza</button></div>
+      </div>
+      <h3 class="gh">Numerazione</h3>
+      <p class="muted" style="margin:0">In ordine di posizione: da sinistra a destra guardando lungo le aiuole.</p>
+      <div class="row">
+        <div><label for="gFirst">Numero della prima</label><input type="number" id="gFirst" min="1" inputmode="numeric"></div>
+        <div style="flex:0 0 auto;align-self:end"><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="gRev" style="width:auto;min-height:0"> Ordine inverso</label></div>
+        <div style="flex:0 0 auto"><button type="button" class="pri" id="gNum">Rinumera</button></div>
+      </div>
+      <h3 class="gh">Forma e misure</h3>
+      <p class="muted" style="margin:0">Le aiuole vengono ridisegnate come una serie regolare, con lo stesso centro. Valori proposti: quelli attuali (medi).</p>
+      <div class="row">
+        <div><label for="gL">Lunghezza (m)</label><input type="number" id="gL" min="0.5" step="0.5" inputmode="decimal"></div>
+        <div><label for="gW">Larghezza (m)</label><input type="number" id="gW" min="0.1" step="0.05" inputmode="decimal"></div>
+        <div><label for="gC">Corridoio (m)</label><input type="number" id="gC" min="0" step="0.05" inputmode="decimal"></div>
+        <div><label for="gA">Orientamento (°)</label><input type="number" id="gA" min="0" max="359" inputmode="numeric"></div>
+        <div style="flex:0 0 auto"><button type="button" class="pri" id="gShape">Ridisegna</button></div>
+      </div>
+      <h3 class="gh">Posizione</h3>
+      <div class="row nudge">
+        <div style="flex:0 0 90px"><label for="gStep">Passo (m)</label><input type="number" id="gStep" min="0.05" step="0.05" value="0.5" inputmode="decimal"></div>
+        <button type="button" data-nudge="o" aria-label="Sposta verso ovest">←</button><button type="button" data-nudge="n" aria-label="Sposta verso nord">↑</button><button type="button" data-nudge="s" aria-label="Sposta verso sud">↓</button><button type="button" data-nudge="e" aria-label="Sposta verso est">→</button>
+        <button type="button" data-nudge="rb" aria-label="Ruota di 1 grado in senso antiorario">↺ 1°</button><button type="button" data-nudge="ra" aria-label="Ruota di 1 grado in senso orario">↻ 1°</button>
+      </div>
+      <div class="row">
+        <div><label for="gDx">Verso est (m)</label><input type="number" id="gDx" step="0.1" inputmode="decimal" placeholder="negativo = ovest"></div>
+        <div><label for="gDy">Verso nord (m)</label><input type="number" id="gDy" step="0.1" inputmode="decimal" placeholder="negativo = sud"></div>
+        <div><label for="gRot">Ruota (°, senso orario)</label><input type="number" id="gRot" step="0.5" inputmode="decimal"></div>
+        <div style="flex:0 0 auto"><button type="button" class="pri" id="gMove">Sposta</button></div>
+      </div>
+      <div class="row"><button type="button" id="gPlace">📍 Sposta dove tocco la mappa</button><button type="button" id="gDel">Elimina le aiuole scelte</button></div>
+    </div>
+    <p id="gMsg" class="muted"></p>
+    <div class="row"><button type="button" id="gClose">Fine</button></div>
   </div>
   <div class="card" id="mapInfo" hidden></div>
   <div class="figs" id="mapFigs"></div>

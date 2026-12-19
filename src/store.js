@@ -190,6 +190,7 @@ export function removeLog(id) { drop('logs', 'logs', id); return done(); }
 export function saveFeature(f) { put('features', 'map_features', f); return done(); }
 export function saveFeatures(list) { list.forEach(f => put('features', 'map_features', f)); return done(); }
 export function removeFeature(id) { drop('features', 'map_features', id); return done(); }
+export function removeFeatures(ids) { ids.forEach(id => drop('features', 'map_features', id)); return done(); }
 export function setCfg(cfg) {
   D.cfgs[S.site] = { ...DEF, ...(D.cfgs[S.site] || {}), ...cfg, k: 'cfg', id: 'cfg' };
   enqueue('config', S.site, 'up', { ...D.cfgs[S.site], site: S.site });

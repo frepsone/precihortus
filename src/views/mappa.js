@@ -7,12 +7,12 @@ import '@geoman-io/leaflet-geoman-free';
 import '@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css';
 
 import { FAM } from '../data/catalogo.js';
-import { S, removeFeature, saveFeature, saveFeatures } from '../store.js';
+import { S, removeFeature, removeFeatures, saveFeature, saveFeatures } from '../store.js';
 import { $, esc, num, uid } from '../util.js';
 import { nice, pd, today } from '../logic/date.js';
 import { BL, blockOf, rot, secOf } from '../logic/rotazione.js';
 import { activeOn } from '../logic/calendario.js';
-import { area, bedSeries, length, longestSide, longestSideAzimuth } from '../logic/geo.js';
+import { area, bedSeries, length, longestSide, longestSideAzimuth, toLonLat, toXY } from '../logic/geo.js';
 import { DTM_CREDIT, areaSlope, aspectName, lineProfile, pointElevation, slopeFactor } from '../logic/dtm.js';
 import { GPS_NOTE, accLevel, available as gpsAvailable, averagePosition, errorText, keepAwake, lastFix, makeTrack, onFix, startWatch, stopWatch, watching } from '../logic/gps.js';
 import { TYPES } from '../data/catalogo.js';
@@ -182,6 +182,7 @@ function initMap() {
 
   map.on('click', e => {
     if (gen) { setOrigin([e.latlng.lng, e.latlng.lat]); return; }
+    if (grp) { if (grp.placing) moveGroupTo([e.latlng.lng, e.latlng.lat]); return; }
     if (!editing()) select(null);
   });
 
@@ -274,14 +275,15 @@ function redraw() {
   const list = [...S.features].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
   for (const f of list) {
     const ly = makeLayer(f); if (!ly) continue;
-    ly.setStyle(styleOf(f, f.id === selected));
+    ly.setStyle(styleOf(f, f.id === selected || !!grp?.ids.has(f.id)));
     if (f.kind === 'bed' && f.props?.bed) ly.bindTooltip(String(f.props.bed), { permanent: true, direction: 'center', className: 'bedlbl' });
-    ly.on('click', e => { if (gen || editing()) return; L.DomEvent.stop(e); select(f.id); $('#mapInfo').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
+    ly.on('click', e => { if (gen || editing()) return; L.DomEvent.stop(e); if (grp) { toggleInGroup(f); return; } select(f.id); $('#mapInfo').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
     // Dopo una modifica di forma o uno spostamento, salvo la nuova geometria
     ly.on('pm:edit pm:dragend', () => updateGeom(f.id, ly));
     ly.addTo(group);
     layers[f.id] = ly;
   }
+  drawZones();
   // Registrazioni del registro fatte con la posizione GPS
   logsLayer.clearLayers();
   for (const l of S.logs) {
@@ -293,9 +295,56 @@ function redraw() {
   renderFigs();
 }
 
+/* ---------- Zone (gruppi di aiuole con un'etichetta: "Precoci", "Tardive"…) ---------- */
+// La zona è scritta in ogni aiuola (props.zone). Sulla mappa: un contorno colorato attorno
+// alle aiuole della zona, con il nome, e una legenda. I colori delle aiuole restano quelli delle colture.
+const ZCOL = ['#ff4081', '#00e5ff', '#ffea00', '#b388ff', '#ff9100', '#76ff03', '#ffffff', '#f50057'];
+export const zonesOf = feats => [...new Set(feats.filter(f => f.kind === 'bed' && f.props?.zone).map(f => f.props.zone))].sort((a, b) => a.localeCompare(b, 'it'));
+const zoneColor = z => ZCOL[zonesOf(S.features).indexOf(z) % ZCOL.length];
+let zonesLayer = null, legend = null;
+
+// Inviluppo convesso dei punti (algoritmo "monotone chain"), in metri
+function hull(pts) {
+  const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const q of p) { while (lo.length > 1 && cr(lo.at(-2), lo.at(-1), q) <= 0) lo.pop(); lo.push(q); }
+  for (const q of p.reverse()) { while (up.length > 1 && cr(up.at(-2), up.at(-1), q) <= 0) up.pop(); up.push(q); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+function drawZones() {
+  if (!zonesLayer) zonesLayer = L.layerGroup().addTo(map);
+  zonesLayer.clearLayers();
+  const zones = zonesOf(S.features);
+  for (const z of zones) {
+    const beds = S.features.filter(f => f.kind === 'bed' && f.props?.zone === z && f.geom.type === 'Polygon');
+    const o = beds[0].geom.coordinates[0][0];
+    const pts = beds.flatMap(f => f.geom.coordinates[0].map(p => toXY(o, p)));
+    // un po' di margine (30 cm) attorno alle aiuole
+    const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+    const ring = hull(pts).map(([x, y]) => { const d = Math.hypot(x - cx, y - cy) || 1; return toLonLat(o, [x + (x - cx) / d * .3, y + (y - cy) / d * .3]); });
+    L.polygon(ring.map(([lon, lat]) => [lat, lon]), { color: zoneColor(z), weight: 3, dashArray: '8 5', fill: false, interactive: false, pmIgnore: true })
+      .bindTooltip(z, { permanent: true, direction: 'top', className: 'zonelbl', offset: [0, -4] }).addTo(zonesLayer);
+  }
+  if (legend) { legend.remove(); legend = null; }
+  if (zones.length) {
+    legend = L.control({ position: 'bottomleft' });
+    legend.onAdd = () => {
+      const d = L.DomUtil.create('div', 'zonelegend');
+      d.innerHTML = '<b>Zone</b>' + zones.map(z => {
+        const beds = S.features.filter(f => f.kind === 'bed' && f.props?.zone === z);
+        return `<div><i style="border-color:${zoneColor(z)}"></i>${esc(z)} <span>(${beds.length})</span></div>`;
+      }).join('');
+      L.DomEvent.disableClickPropagation(d);
+      return d;
+    };
+    legend.addTo(map);
+  }
+}
+
 // Aggiorna solo i colori, senza ridisegnare (funziona anche durante le modifiche)
 function restyle() {
-  for (const [id, ly] of Object.entries(layers)) { const f = featById(id); if (f) ly.setStyle(styleOf(f, id === selected)); }
+  for (const [id, ly] of Object.entries(layers)) { const f = featById(id); if (f) ly.setStyle(styleOf(f, id === selected || !!grp?.ids.has(id))); }
 }
 
 function geomOf(ly) {
@@ -338,7 +387,7 @@ function onCreate(e) {
 }
 
 function startDraw() {
-  closeSeries();
+  closeSeries(); closeGroup();
   stopModes();
   const kind = $('#mapKind').value;
   drawingKind = kind;
@@ -359,13 +408,13 @@ function stopModes() {
 function toggleEdit() {
   const on = map.pm.globalEditModeEnabled();
   stopModes();
-  if (!on) { closeSeries(); select(null); map.pm.enableGlobalEditMode(); $('#mapEdit').textContent = 'Fine modifiche'; }
+  if (!on) { closeSeries(); closeGroup(); select(null); map.pm.enableGlobalEditMode(); $('#mapEdit').textContent = 'Fine modifiche'; }
   else redraw();
 }
 function toggleMove() {
   const on = map.pm.globalDragModeEnabled();
   stopModes();
-  if (!on) { closeSeries(); select(null); map.pm.enableGlobalDragMode(); $('#mapMove').textContent = 'Fine spostamento'; }
+  if (!on) { closeSeries(); closeGroup(); select(null); map.pm.enableGlobalDragMode(); $('#mapMove').textContent = 'Fine spostamento'; }
   else redraw();
 }
 
@@ -391,7 +440,7 @@ function renderInfo() {
   }
   if (f.kind === 'bed' && +f.props?.bed) {
     const b = +f.props.bed, d = dateOf(), y = pd(d).getFullYear(), a = activeOn(b, d);
-    h += `<p>Settore ${secOf(b)} · blocco ${BL[blockOf(b)]} · nel ${y}: <b>${FAM[rot(blockOf(b), y)][0]}</b><br>
+    h += `<p>${f.props?.zone ? `Zona <b style="color:${zoneColor(f.props.zone)}">${esc(f.props.zone)}</b> · ` : ''}Settore ${secOf(b)} · blocco ${BL[blockOf(b)]} · nel ${y}: <b>${FAM[rot(blockOf(b), y)][0]}</b><br>
     Il ${nice(d)}: ${a.length ? a.map(x => `<b>${esc(x.p.crop)}${x.p.cv ? ' ' + esc(x.p.cv) : ''}</b> (raccolta ${nice(x.t.hs)} → ${nice(x.t.he)})`).join(', ') : 'libera'}</p>`;
     if (b > S.cfg.beds) h += `<p class="warn">Il piano ha solo ${S.cfg.beds} aiuole: aumenta il numero in Impostazioni.</p>`;
     const dup = S.features.filter(x => x.kind === 'bed' && +x.props?.bed === b).length;
@@ -475,7 +524,7 @@ function fitAll() {
 
 /* ---------- Generatore di serie di aiuole ---------- */
 function openSeries() {
-  stopModes(); select(null);
+  closeGroup(); stopModes(); select(null);
   if (gen) return;
   gen = { origin: null, marker: null, preview: L.featureGroup().addTo(map) };
   $('#sW').value = S.cfg.wid; $('#sL').value = S.cfg.len;
@@ -543,6 +592,225 @@ function createSeries() {
   closeSeries();
   saveFeatures(feats);
   map.fitBounds(L.polygon(feats.flatMap(f => L.GeoJSON.coordsToLatLngs(f.geom.coordinates[0], 0))).getBounds(), { padding: [20, 20], maxZoom: 21 });
+}
+
+/* ---------- Modifica in gruppo delle aiuole ---------- */
+// Tocchi le aiuole per sceglierle (o le scegli per numero), poi cambi tutte insieme:
+// dati (ali, pendenza), numerazione, forma e misure, posizione e rotazione, eliminazione.
+let grp = null; // { ids: Set, placing: bool }
+const grpBeds = () => S.features.filter(f => grp?.ids.has(f.id) && f.kind === 'bed' && f.geom.type === 'Polygon');
+
+function openGroup() {
+  closeSeries(); stopModes(); select(null);
+  if (drawingKind) map.pm.disableDraw();
+  grp = { ids: new Set(), placing: false };
+  $('#mapGroup').hidden = false;
+  $('#gFrom').value = ''; $('#gTo').value = '';
+  renderGroup(); restyle();
+  $('#mapGroup').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function closeGroup() {
+  if (!grp) return;
+  grp = null;
+  $('#mapGroup').hidden = true;
+  map?.getContainer().classList.remove('placing');
+  restyle();
+}
+function toggleInGroup(f) {
+  if (f.kind !== 'bed') return;
+  grp.ids.has(f.id) ? grp.ids.delete(f.id) : grp.ids.add(f.id);
+  renderGroup(); restyle();
+}
+function pickRange() {
+  const a = +$('#gFrom').value | 0, b = +$('#gTo').value | 0 || a;
+  if (!a) { grp.ids = new Set(S.features.filter(f => f.kind === 'bed').map(f => f.id)); }
+  else for (const f of S.features) if (f.kind === 'bed' && +f.props?.bed >= Math.min(a, b) && +f.props?.bed <= Math.max(a, b)) grp.ids.add(f.id);
+  renderGroup(); restyle();
+}
+
+// Misure di una serie di aiuole (dalla geometria): centro, direzione, ordine di posizione
+function groupShape(beds) {
+  const o = beds[0].geom.coordinates[0][0];
+  const info = beds.map(f => {
+    const r = f.geom.coordinates[0].slice(0, -1).map(p => toXY(o, p));
+    const c = [r.reduce((s, p) => s + p[0], 0) / r.length, r.reduce((s, p) => s + p[1], 0) / r.length];
+    const L0 = longestSide(f.geom);
+    return { f, c, len: L0, wid: L0 ? area(f.geom) / L0 : 0 };
+  });
+  // direzione della lunghezza: quella della prima aiuola (le altre le allineo a lei)
+  const angle = Math.round(longestSideAzimuth(beds[0].geom) ?? 0);
+  const t = angle * Math.PI / 180, u = [Math.sin(t), Math.cos(t)], v = [Math.cos(t), -Math.sin(t)];
+  info.forEach(x => { x.pv = x.c[0] * v[0] + x.c[1] * v[1]; });
+  info.sort((a, b) => a.pv - b.pv); // da sinistra a destra, guardando lungo l'aiuola
+  const n = info.length, mean = k => info.reduce((s, x) => s + x[k], 0) / n;
+  const center = [info.reduce((s, x) => s + x.c[0], 0) / n, info.reduce((s, x) => s + x.c[1], 0) / n];
+  const width = mean('wid'), len = mean('len');
+  const corridor = n > 1 ? Math.max(0, (info[n - 1].pv - info[0].pv) / (n - 1) - width) : 0.45;
+  return { o, info, angle, u, v, center, width, len, corridor };
+}
+
+function renderGroup() {
+  const beds = grpBeds();
+  const nums = beds.map(f => +f.props?.bed).filter(Boolean).sort((a, b) => a - b);
+  const A = beds.reduce((s, f) => s + area(f.geom), 0);
+  $('#gInfo').innerHTML = beds.length
+    ? `<b>${beds.length} aiuole scelte</b> (${nums.length ? 'n. ' + compactNums(nums) : 'senza numero'}) · ${num(A)} m²`
+    : 'Nessuna aiuola scelta: <b>tocca le aiuole sulla mappa</b> (toccata di nuovo si toglie), oppure scegli per numero.';
+  const zones = zonesOf(S.features);
+  $('#gZonePick').innerHTML = '<option value="">Scegli una zona…</option>' + zones.map(z => `<option>${esc(z)}</option>`).join('');
+  $('#gZonePick').parentElement.hidden = !zones.length;
+  $('#gZoneList').innerHTML = zones.map(z => `<option value="${esc(z)}">`).join('');
+  $('#gTools').hidden = !beds.length;
+  if (!beds.length) return;
+  const bz = [...new Set(beds.map(f => f.props?.zone || ''))];
+  $('#gZone').value = bz.length === 1 ? bz[0] : '';
+  const g = groupShape(beds);
+  $('#gW').value = +g.width.toFixed(2); $('#gL').value = +g.len.toFixed(2);
+  $('#gC').value = +g.corridor.toFixed(2); $('#gA').value = g.angle;
+  $('#gFirst').value = nums[0] || nextBedNumber() || 1;
+  $('#gDx').value = ''; $('#gDy').value = ''; $('#gRot').value = '';
+  $('#gDrip').value = ''; $('#gSlope').value = '';
+  $('#gMsg').textContent = '';
+}
+const compactNums = a => {
+  const out = [];
+  for (let i = 0; i < a.length; i++) { let j = i; while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++; out.push(j > i ? `${a[i]}–${a[j]}` : a[i]); i = j; }
+  return out.join(', ');
+};
+const clearDtm = props => { if (props.src) { for (const k of ['len3d', 'zmin', 'zmax', 'z', 'slopeLen', 'aspect']) delete props[k]; props.src = 'forma cambiata: ricalcola'; } return props; };
+function groupDone(msg, list) {
+  if (list) saveFeatures(list);
+  renderGroup(); restyle();
+  $('#gMsg').innerHTML = msg;
+}
+
+// Dati: ali gocciolanti e pendenza uguali per tutte (vuoto = non cambiare)
+function applyData() {
+  const dr = $('#gDrip').value, sl = $('#gSlope').value;
+  if (dr === '' && sl === '') { $('#gMsg').textContent = 'Scrivi almeno un valore da cambiare.'; return; }
+  const list = grpBeds().map(f => {
+    const props = { ...f.props };
+    if (dr !== '') props.drip = Math.max(0, +dr);
+    if (sl !== '') { props.slope = Math.max(0, +sl); for (const k of ['aspect', 'slopeLen', 'len3d', 'src']) delete props[k]; }
+    return { ...f, props };
+  });
+  groupDone(`Cambiate ${list.length} aiuole.`, list);
+}
+function clearSlope() {
+  const list = grpBeds().map(f => { const props = { ...f.props }; for (const k of ['slope', 'aspect', 'slopeLen', 'len3d', 'zmin', 'zmax', 'src']) delete props[k]; return { ...f, props }; });
+  groupDone(`Tolta la pendenza a ${list.length} aiuole: ora usano la pendenza media delle Impostazioni (o pianura).`, list);
+}
+
+// Numerazione in ordine di posizione (da sinistra a destra guardando lungo le aiuole)
+function applyNumbers() {
+  const beds = grpBeds();
+  const g = groupShape(beds);
+  const order = $('#gRev').checked ? [...g.info].reverse() : g.info;
+  const first = Math.max(1, +$('#gFirst').value | 0);
+  const others = new Set(S.features.filter(f => f.kind === 'bed' && !grp.ids.has(f.id)).map(f => +f.props?.bed));
+  const nums = order.map((x, i) => first + i);
+  const clash = nums.filter(b => others.has(b));
+  if (clash.length && !confirm(`Fuori dalla selezione ci sono già le aiuole ${compactNums(clash)}: avrai due aiuole con lo stesso numero. Continuare?`)) return;
+  const list = order.map((x, i) => ({ ...x.f, props: { ...x.f.props, bed: first + i } }));
+  const last = first + list.length - 1;
+  groupDone(`Rinumerate dalla ${first} alla ${last}.${last > S.cfg.beds ? ` <span class="warn">Il piano ha solo ${S.cfg.beds} aiuole: aumenta il numero in Impostazioni.</span>` : ''} Le colture del piano restano legate al numero: controlla in Campo.`, list);
+}
+
+// Forma e misure: ricostruisco le aiuole come una serie regolare, con lo stesso centro
+function applyShape() {
+  const beds = grpBeds();
+  const g = groupShape(beds);
+  const W = Math.max(.1, +$('#gW').value || g.width), Lh = Math.max(.5, +$('#gL').value || g.len);
+  const C = Math.max(0, +$('#gC').value || 0), A = ((+$('#gA').value || 0) % 360 + 360) % 360;
+  const n = beds.length, tot = n * W + (n - 1) * C;
+  const t = A * Math.PI / 180, u = [Math.sin(t), Math.cos(t)], v = [Math.cos(t), -Math.sin(t)];
+  const originXY = [g.center[0] - u[0] * Lh / 2 - v[0] * tot / 2, g.center[1] - u[1] * Lh / 2 - v[1] * tot / 2];
+  const { beds: rings } = bedSeries({ origin: toLonLat(g.o, originXY), n, width: W, length: Lh, corridor: C, angle: A });
+  // le aiuole mantengono l'ordine: la prima a sinistra resta la prima
+  const list = g.info.map((x, i) => ({ ...x.f, geom: { type: 'Polygon', coordinates: [rings[i]] }, props: clearDtm({ ...x.f.props, len: Lh, wid: W }) }));
+  groupDone(`Ridisegnate ${n} aiuole da ${num(Lh, 2)} × ${num(W, 2)} m, corridoio ${num(C, 2)} m, orientamento ${A}°. I settori non vengono spostati: se serve, sistemali con "Modifica forme".`, list);
+}
+
+// Spostamento (metri verso est e verso nord) e rotazione (gradi, senso orario) attorno al centro
+function transform(dx, dy, rot) {
+  const beds = grpBeds();
+  const g = groupShape(beds);
+  const t = -rot * Math.PI / 180, cs = Math.cos(t), sn = Math.sin(t);
+  const mv = p => {
+    const [x, y] = toXY(g.o, p), rx = x - g.center[0], ry = y - g.center[1];
+    return toLonLat(g.o, [g.center[0] + rx * cs - ry * sn + dx, g.center[1] + rx * sn + ry * cs + dy]);
+  };
+  return beds.map(f => ({ ...f, geom: { type: 'Polygon', coordinates: f.geom.coordinates.map(r => r.map(mv)) }, props: clearDtm({ ...f.props }) }));
+}
+function applyMove() {
+  const dx = +$('#gDx').value || 0, dy = +$('#gDy').value || 0, rot = +$('#gRot').value || 0;
+  if (!dx && !dy && !rot) { $('#gMsg').textContent = 'Scrivi di quanti metri spostare o di quanti gradi ruotare.'; return; }
+  const parts = [dx && `${num(Math.abs(dx), 2)} m verso ${dx > 0 ? 'est' : 'ovest'}`, dy && `${num(Math.abs(dy), 2)} m verso ${dy > 0 ? 'nord' : 'sud'}`, rot && `ruotate di ${num(rot, 1)}°`].filter(Boolean);
+  groupDone(`Fatto: ${parts.join(', ')}.`, transform(dx, dy, rot));
+}
+function nudge(dx, dy, rot) { saveFeatures(transform(dx, dy, rot)); renderGroup(); restyle(); $('#gMsg').textContent = rot ? `Ruotate di ${rot}°.` : `Spostate di ${num(Math.hypot(dx, dy), 2)} m.`; }
+function startPlacing() {
+  grp.placing = true;
+  map.getContainer().classList.add('placing');
+  $('#gMsg').innerHTML = '<b>Tocca la mappa</b> nel punto dove vuoi il centro delle aiuole scelte.';
+  $('#map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+function moveGroupTo(ll) {
+  grp.placing = false;
+  map.getContainer().classList.remove('placing');
+  const beds = grpBeds(); if (!beds.length) return;
+  const g = groupShape(beds), [x, y] = toXY(g.o, ll);
+  groupDone('Aiuole spostate nel punto toccato.', transform(x - g.center[0], y - g.center[1], 0));
+}
+
+function deleteGroup() {
+  const beds = grpBeds();
+  if (!confirm(`Eliminare dalla mappa ${beds.length} aiuole? Le colture del piano e il registro restano (sono legati al numero dell'aiuola).`)) return;
+  removeFeatures(beds.map(f => f.id));
+  grp.ids.clear();
+  renderGroup(); restyle();
+  $('#gMsg').textContent = `Eliminate ${beds.length} aiuole dalla mappa.`;
+}
+
+// Zona: etichetta uguale per tutte le aiuole scelte
+function applyZone() {
+  const z = $('#gZone').value.trim();
+  if (!z) { $('#gMsg').textContent = 'Scrivi il nome della zona (es. Precoci).'; return; }
+  const list = grpBeds().map(f => ({ ...f, props: { ...f.props, zone: z } }));
+  groupDone(`${list.length} aiuole nella zona "${esc(z)}".`, list);
+}
+function clearZone() {
+  const list = grpBeds().map(f => { const props = { ...f.props }; delete props.zone; return { ...f, props }; });
+  groupDone(`Tolta la zona a ${list.length} aiuole.`, list);
+}
+function pickZone() {
+  const z = $('#gZonePick').value;
+  if (!z) return;
+  for (const f of S.features) if (f.kind === 'bed' && f.props?.zone === z) grp.ids.add(f.id);
+  $('#gZonePick').value = '';
+  renderGroup(); restyle();
+}
+
+function initGroup() {
+  $('#gZoneSet').addEventListener('click', applyZone);
+  $('#gZoneDel').addEventListener('click', clearZone);
+  $('#gZonePick').addEventListener('change', pickZone);
+  $('#mapGroupBtn').addEventListener('click', () => (grp ? closeGroup() : openGroup()));
+  $('#gClose').addEventListener('click', closeGroup);
+  $('#gPick').addEventListener('click', pickRange);
+  $('#gNone').addEventListener('click', () => { grp.ids.clear(); renderGroup(); restyle(); });
+  $('#gData').addEventListener('click', applyData);
+  $('#gNoSlope').addEventListener('click', clearSlope);
+  $('#gNum').addEventListener('click', applyNumbers);
+  $('#gShape').addEventListener('click', applyShape);
+  $('#gMove').addEventListener('click', applyMove);
+  $('#gPlace').addEventListener('click', startPlacing);
+  $('#gDel').addEventListener('click', deleteGroup);
+  document.querySelectorAll('[data-nudge]').forEach(b => b.addEventListener('click', () => {
+    const st = Math.max(.05, +$('#gStep').value || .5);
+    const [dx, dy, r] = { n: [0, st, 0], s: [0, -st, 0], e: [st, 0, 0], o: [-st, 0, 0], ra: [0, 0, 1], rb: [0, 0, -1] }[b.dataset.nudge];
+    nudge(dx, dy, r);
+  }));
 }
 
 /* ---------- GPS ---------- */
@@ -733,6 +1001,7 @@ export function showMappa() {
     $('#mapDtm').addEventListener('click', dtmAll);
     $('#mapSearch').addEventListener('submit', searchPlace);
     $('#mapSeriesBtn').addEventListener('click', openSeries);
+    initGroup();
     $('#sClose').addEventListener('click', closeSeries);
     $('#sCreate').addEventListener('click', createSeries);
     ['#sN', '#sW', '#sL', '#sC', '#sA', '#sFirst', '#sDrip', '#sSec'].forEach(s => $(s).addEventListener('input', previewSeries));
@@ -753,7 +1022,7 @@ export function renderMappa() {
   if (!map) return;
   if (shownSite !== S.site) { // cambiato terreno
     if (drawingKind) map.pm.disableDraw();
-    stopModes(); closeSeries(); selected = null;
+    stopModes(); closeSeries(); closeGroup(); selected = null;
     redraw(); goToSite(); renderInfo();
     return;
   }
@@ -768,5 +1037,6 @@ export function leaveMappa() {
   if (drawingKind) map.pm.disableDraw();
   stopModes();
   closeSeries();
+  closeGroup();
   redraw();
 }
