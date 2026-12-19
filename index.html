@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1f4a2c">
+<title>PreciHortus</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>PreciHortus</h1>
+    <p>Aiuole, rotazioni, calendario e registro di campo in un posto solo.</p>
+    <nav id="nav">
+      <a href="#campo">Campo</a><a href="#rotazione">Rotazione</a><a href="#colture">Colture</a><a href="#calendario">Calendario</a><a href="#registro">Registro</a><a href="#impostazioni">Impostazioni</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+<div id="st">Caricamento…</div>
+
+<section id="campo">
+  <div class="figs" id="campoFigs"></div>
+  <div class="row"><div><label for="campoData">Mostra il campo al giorno</label><input type="date" id="campoData"></div></div>
+  <div id="campoBlocks"></div>
+  <div class="card" id="bedInfo" hidden></div>
+</section>
+
+<section id="rotazione">
+  <div class="card">
+    <h2 style="font-size:28px">Rotazione a 5 blocchi</h2>
+    <p class="muted">Ogni anno ogni blocco passa alla famiglia successiva: solanacee → cucurbitacee → brassicacee → radici e bulbi → leguminose e foglia → di nuovo solanacee. Così la stessa famiglia torna sullo stesso terreno solo dopo 5 anni. I blocchi sono intercalati: l'aiuola 1 è nel blocco A, la 2 nel B e così via, quindi due aiuole vicine non hanno mai la stessa famiglia. Le colture perenni (fragola, carciofo, asparago) vanno in un'area a parte.</p>
+    <div class="scroll"><table id="rotTab"></table></div>
+  </div>
+</section>
+
+<section id="colture">
+  <div class="card">
+    <h2 style="font-size:28px">Aggiungi una coltura</h2>
+    <form id="pForm" class="row" style="margin-top:10px">
+      <div><label for="pBed">Aiuola</label><select id="pBed"></select></div>
+      <div><label for="pCrop">Coltura</label><select id="pCrop"></select></div>
+      <div><label for="pCv">Cultivar</label><select id="pCv"></select></div>
+      <div><label for="pDate" id="pDateL">Data in campo</label><input type="date" id="pDate" required></div>
+      <div style="flex:0 0 auto"><button class="pri" type="submit">Aggiungi</button></div>
+    </form>
+    <div id="pPrev" class="muted" style="margin-top:10px"></div>
+  </div>
+  <div class="card" id="scheda"></div>
+  <div class="scroll"><table class="stack" id="pTab"></table></div>
+  <p class="muted">Tempi e distanze sono indicativi per il nord Italia: aggiustali con i dati delle tue stagioni.</p>
+</section>
+
+<section id="calendario">
+  <p class="muted">Lavori dei prossimi 60 giorni, più quelli della settimana scorsa.</p>
+  <div id="cal"></div>
+</section>
+
+<section id="registro">
+  <div class="card">
+    <h2 style="font-size:28px">Nuova registrazione</h2>
+    <form id="lForm" class="row" style="margin-top:10px">
+      <div><label for="lDate">Data</label><input type="date" id="lDate" required></div>
+      <div><label for="lBed">Aiuola</label><select id="lBed"></select></div>
+      <div><label for="lType">Tipo</label><select id="lType">
+        <option value="irr">Irrigazione (litri)</option>
+        <option value="fert">Fertirrigazione (litri)</option>
+        <option value="racc">Raccolto (kg)</option>
+        <option value="vend">Vendita (€)</option>
+        <option value="tratt">Trattamento / lavorazione</option>
+        <option value="oss">Osservazione</option>
+      </select></div>
+      <div><label for="lQ" id="lQL">Quantità</label><input type="number" id="lQ" step="any" inputmode="decimal"></div>
+      <div style="flex-basis:100%"><label for="lNote">Note (EC, pH, prodotto, cliente…)</label><input id="lNote"></div>
+      <div style="flex:0 0 auto"><button class="pri" type="submit">Registra</button></div>
+    </form>
+  </div>
+  <div class="figs" id="lFigs"></div>
+  <h2 style="font-size:24px;margin-top:20px">Resa per aiuola</h2>
+  <div class="scroll"><table class="stack" id="sumTab"></table></div>
+  <h2 style="font-size:24px;margin-top:20px">Ultime registrazioni</h2>
+  <div class="scroll"><table class="stack" id="lTab"></table></div>
+</section>
+
+<section id="impostazioni">
+  <div class="card">
+    <h2 style="font-size:28px">Il tuo campo</h2>
+    <form id="cForm" class="row" style="margin-top:10px">
+      <div><label for="cBeds">Numero di aiuole</label><input type="number" id="cBeds" min="5" max="300" required></div>
+      <div><label for="cLen">Lunghezza aiuola (m)</label><input type="number" id="cLen" step="0.5" min="1" required></div>
+      <div><label for="cWid">Larghezza aiuola (m)</label><input type="number" id="cWid" step="0.05" min="0.3" required></div>
+      <div><label for="cY0">Anno di partenza rotazione</label><input type="number" id="cY0" min="2020" max="2100" required></div>
+      <div style="flex:0 0 auto"><button class="pri" type="submit">Salva</button></div>
+    </form>
+    <p class="muted" id="cInfo"></p>
+  </div>
+  <div class="card">
+    <h2 style="font-size:28px">Backup</h2>
+    <p class="muted">Copia tutti i dati come testo da conservare, oppure incolla un backup per ripristinarlo.</p>
+    <div class="row"><button type="button" id="bCopy">Copia backup</button></div>
+    <label for="bIn" style="margin-top:12px">Incolla qui un backup</label>
+    <textarea id="bIn" rows="4"></textarea>
+    <div class="row" style="margin-top:8px"><button type="button" id="bImp">Ripristina dal backup</button></div>
+    <p id="bMsg" class="muted"></p>
+  </div>
+</section>
+</main>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
