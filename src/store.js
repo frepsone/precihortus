@@ -184,6 +184,7 @@ function drop(list, table, id) { D[list] = D[list].filter(x => x.id !== id); enq
 const done = () => { refresh(); return commit(); };
 
 export function addPlant(doc) { put('plants', 'plantings', doc); return done(); }
+export function addPlants(list) { list.forEach(doc => put('plants', 'plantings', doc)); return done(); }
 export function removePlant(id) { drop('plants', 'plantings', id); return done(); }
 export function addLog(doc) { put('logs', 'logs', doc); return done(); }
 export function removeLog(id) { drop('logs', 'logs', id); return done(); }

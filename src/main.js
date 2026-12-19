@@ -13,6 +13,7 @@ import { initCampo, renderCampo } from './views/campo.js';
 import { renderRot } from './views/rotazione.js';
 import { initColture, opts, preview, renderPlants, renderScheda } from './views/colture.js';
 import { renderCal } from './views/calendario.js';
+import { initProduzione, renderProduzione } from './views/produzione.js';
 import { initRegistro, renderLog } from './views/registro.js';
 import { fillCfg, initImpostazioni, renderAccount } from './views/impostazioni.js';
 import { initSync, linkError, onSyncState, syncBar, syncText } from './sync.js';
@@ -44,7 +45,7 @@ function route() {
 }
 addEventListener('hashchange', route);
 
-function renderAll() { renderScheda(); opts(); renderCampo(); renderRot(); renderPlants(); renderCal(); renderLog(); fillCfg(); preview(); renderAccount(); mapMod?.renderMappa(); }
+function renderAll() { renderScheda(); opts(); renderCampo(); renderRot(); renderPlants(); renderCal(); renderLog(); fillCfg(); preview(); renderAccount(); renderProduzione(); mapMod?.renderMappa(); }
 onRender(renderAll);
 
 // Prima carico i dati dal dispositivo, poi disegno tutto
@@ -53,6 +54,7 @@ onSaveError(() => status('Attenzione: salvataggio sul dispositivo non riuscito (
 
 initCampo();
 initColture();
+initProduzione();
 initRegistro();
 initImpostazioni();
 // Se il link di accesso nell'email era scaduto, lo dico e apro Impostazioni
