@@ -3,7 +3,7 @@
 // - All'avvio, quando torni sull'app e quando torna la rete: invia la coda, poi scarica i dati aggiornati.
 import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_KEY, SUPABASE_URL } from './config.js';
-import { DEF, S, donePending, enqueueAll, onChange, pendingCount, pendingEntries, replaceFromServer, resetLocal } from './store.js';
+import { DEF, donePending, enqueueAll, hasAnyData, onChange, pendingCount, pendingEntries, replaceFromServer, resetLocal } from './store.js';
 
 export const enabled = !!(SUPABASE_URL && SUPABASE_KEY);
 const sb = enabled ? createClient(SUPABASE_URL, SUPABASE_KEY) : null;
@@ -39,23 +39,25 @@ export function syncBar() {
   if (lastError) return `⚠️ ${m} non sincronizzate (${lastError}). <button type="button" onclick="document.getElementById('accSync').click()">Riprova</button>`;
   return '';
 }
-export const needsUpload = () => !!user && serverEmpty && (S.plants.length > 0 || S.logs.length > 0 || S.features.length > 0);
+export const needsUpload = () => !!user && serverEmpty && hasAnyData();
 
 /* ---------- Conversione tra il formato dell'app e le tabelle ---------- */
+// (le colonne "site" e "feat" vengono da supabase/03-terreni.sql)
 const toRow = {
-  config: c => ({ user_id: user.id, beds: c.beds, len: c.len, wid: c.wid, y0: c.y0 }),
-  plantings: p => ({ user_id: user.id, id: p.id, bed: +p.bed || 0, crop: p.crop, cv: p.cv || '', date: p.date }),
-  map_features: f => ({ user_id: user.id, id: f.id, kind: f.kind, name: f.name || '', geom: f.geom, props: f.props || {} }),
+  sites: x => ({ user_id: user.id, id: x.id, name: x.name || '', props: x.props || {} }),
+  config: c => ({ user_id: user.id, site: c.site, beds: c.beds, len: c.len, wid: c.wid, y0: c.y0, slope: c.slope ?? null }),
+  plantings: p => ({ user_id: user.id, site: p.site, id: p.id, bed: +p.bed || 0, crop: p.crop, cv: p.cv || '', date: p.date }),
+  map_features: f => ({ user_id: user.id, site: f.site, id: f.id, kind: f.kind, name: f.name || '', geom: f.geom, props: f.props || {} }),
   logs: l => ({
-    user_id: user.id, id: l.id, date: l.date, bed: +l.bed || 0, type: l.t, q: l.q == null || l.q === '' ? null : +l.q, note: l.note || '', ts: l.ts ?? null,
+    user_id: user.id, site: l.site, feat: l.feat || null, id: l.id, date: l.date, bed: +l.bed || 0, type: l.t, q: l.q == null || l.q === '' ? null : +l.q, note: l.note || '', ts: l.ts ?? null,
     // la posizione solo se c'è (servono le colonne di supabase/02-posizione-registro.sql)
     ...(l.lat != null ? { lat: l.lat, lon: l.lon, acc: l.acc ?? null } : {}),
   }),
 };
-const fromPlanting = r => ({ k: 'p', id: r.id, bed: r.bed, crop: r.crop, cv: r.cv, date: r.date });
-const fromFeature = r => ({ id: r.id, kind: r.kind, name: r.name, geom: r.geom, props: r.props || {} });
+const fromPlanting = r => ({ k: 'p', site: r.site, id: r.id, bed: r.bed, crop: r.crop, cv: r.cv, date: r.date });
+const fromFeature = r => ({ site: r.site, id: r.id, kind: r.kind, name: r.name, geom: r.geom, props: r.props || {} });
 const fromLog = r => ({
-  k: 'l', id: r.id, date: r.date, bed: r.bed, t: r.type, q: r.q == null ? null : Number(r.q), note: r.note, ts: r.ts == null ? undefined : Number(r.ts),
+  k: 'l', site: r.site, ...(r.feat ? { feat: r.feat } : {}), id: r.id, date: r.date, bed: r.bed, t: r.type, q: r.q == null ? null : Number(r.q), note: r.note, ts: r.ts == null ? undefined : Number(r.ts),
   ...(r.lat != null ? { lat: r.lat, lon: r.lon, acc: r.acc } : {}),
 });
 
@@ -63,7 +65,7 @@ const fromLog = r => ({
 async function fetchAll(table) {
   const out = [], step = 1000;
   for (let from = 0; ; from += step) {
-    const { data, error } = await sb.from(table).select('*').order(table === 'config' ? 'user_id' : 'id').range(from, from + step - 1);
+    const { data, error } = await sb.from(table).select('*').order(table === 'config' ? 'site' : 'id').range(from, from + step - 1);
     if (error) throw error;
     out.push(...data);
     if (data.length < step) return out;
@@ -73,18 +75,19 @@ async function fetchAll(table) {
 /* ---------- Invio della coda ---------- */
 async function flush() {
   const entries = pendingEntries();
-  for (const table of ['config', 'plantings', 'logs', 'map_features']) {
+  const key = { config: 'site', sites: 'id', plantings: 'id', logs: 'id', map_features: 'id' };
+  for (const table of ['sites', 'config', 'plantings', 'logs', 'map_features']) {
     const mine = entries.filter(e => e.table === table);
     const ups = mine.filter(e => e.op === 'up'), dels = mine.filter(e => e.op === 'del');
     for (let i = 0; i < ups.length; i += 500) {
       const part = ups.slice(i, i + 500);
-      const { error } = await sb.from(table).upsert(part.map(e => toRow[table](e.item)), { onConflict: table === 'config' ? 'user_id' : 'user_id,id' });
+      const { error } = await sb.from(table).upsert(part.map(e => toRow[table](e.item)), { onConflict: 'user_id,' + key[table] });
       if (error) throw error;
       part.forEach(e => donePending(e.key, e.seq));
     }
     for (let i = 0; i < dels.length; i += 200) {
       const part = dels.slice(i, i + 200);
-      const { error } = await sb.from(table).delete().in('id', part.map(e => e.id));
+      const { error } = await sb.from(table).delete().in(key[table], part.map(e => e.id));
       if (error) throw error;
       part.forEach(e => donePending(e.key, e.seq));
     }
@@ -93,12 +96,14 @@ async function flush() {
 
 /* ---------- Scaricamento dei dati ---------- */
 async function pull() {
-  const [cfgRows, plantings, logs, features] = await Promise.all([fetchAll('config'), fetchAll('plantings'), fetchAll('logs'), fetchAll('map_features')]);
-  serverEmpty = !cfgRows.length && !plantings.length && !logs.length && !features.length;
+  const [sites, cfgRows, plantings, logs, features] = await Promise.all(['sites', 'config', 'plantings', 'logs', 'map_features'].map(fetchAll));
+  serverEmpty = !sites.length && !cfgRows.length && !plantings.length && !logs.length && !features.length;
   if (serverEmpty) return; // niente online: tengo i dati del dispositivo
-  const c = cfgRows[0];
+  const cfgs = {};
+  for (const c of cfgRows) cfgs[c.site] = { ...DEF, beds: c.beds, len: Number(c.len), wid: Number(c.wid), y0: c.y0, slope: c.slope == null ? null : Number(c.slope) };
   replaceFromServer({
-    cfg: c ? { ...DEF, beds: c.beds, len: Number(c.len), wid: Number(c.wid), y0: c.y0 } : { ...DEF },
+    sites: sites.map(x => ({ id: x.id, name: x.name, props: x.props || {} })).sort((a, b) => a.id.localeCompare(b.id)),
+    cfgs,
     plants: plantings.map(fromPlanting),
     logs: logs.map(fromLog),
     features: features.map(fromFeature),

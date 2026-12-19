@@ -9,19 +9,55 @@ const idb = createStore('precihortus', 'dati');
 const LK = 'orto-precisione-v1'; // vecchie chiavi del localStorage (versioni precedenti)
 const QK = 'precihortus-coda';
 
-export const DEF = { k: 'cfg', id: 'cfg', beds: 40, len: 25, wid: 0.75, y0: new Date().getFullYear() };
+export const DEF = { k: 'cfg', id: 'cfg', beds: 40, len: 25, wid: 0.75, y0: new Date().getFullYear(), slope: null };
+export const FIRST = 's1'; // il primo terreno (dove finiscono i dati delle versioni precedenti)
 
+// D contiene TUTTI i terreni; S mostra solo quello scelto (S.site).
+// Le schermate leggono S come prima: S.cfg, S.plants, S.logs, S.features del terreno attuale.
 // S non viene mai sostituito: si cambiano i suoi campi, così tutti i moduli vedono gli stessi dati.
-export const S = { cfg: { ...DEF }, plants: [], logs: [], features: [] };
+const D = { sites: [], cfgs: {}, plants: [], logs: [], features: [] };
+export const S = { site: FIRST, sites: D.sites, cfg: { ...DEF }, plants: [], logs: [], features: [] };
 let queue = {};
 let seq = Date.now();
 
+const arr = x => (Array.isArray(x) ? x : []);
+const inSite = x => ({ ...x, site: x.site || FIRST });
+
+// Aggiorna S dopo ogni cambiamento di D
+function refresh() {
+  if (!D.sites.length) D.sites.push({ id: FIRST, name: 'Il mio orto', props: {} });
+  if (!D.sites.some(x => x.id === S.site)) S.site = D.sites[0].id;
+  S.sites = D.sites;
+  S.cfg = { ...DEF, ...(D.cfgs[S.site] || {}), k: 'cfg', id: 'cfg' };
+  S.plants = D.plants.filter(x => x.site === S.site);
+  S.logs = D.logs.filter(x => x.site === S.site);
+  S.features = D.features.filter(x => x.site === S.site);
+}
+
 function fill(saved) {
   saved = saved || {};
-  S.cfg = { ...DEF, ...(saved.cfg || {}) };
-  S.plants = Array.isArray(saved.plants) ? saved.plants : [];
-  S.logs = Array.isArray(saved.logs) ? saved.logs : [];
-  S.features = Array.isArray(saved.features) ? saved.features : []; // elementi della mappa
+  if (saved.v === 2) {
+    D.sites = arr(saved.sites);
+    D.cfgs = saved.cfgs || {};
+    S.site = saved.cur || FIRST;
+  } else {
+    // formato delle versioni precedenti (un solo terreno): diventa il terreno s1
+    D.sites = [];
+    D.cfgs = { [FIRST]: { ...DEF, ...(saved.cfg || {}) } };
+  }
+  D.plants = arr(saved.plants).map(inSite);
+  D.logs = arr(saved.logs).map(inSite);
+  D.features = arr(saved.features).map(inSite);
+  refresh();
+}
+// Le voci in coda delle versioni precedenti non avevano il terreno
+function fixQueue(q) {
+  const out = {};
+  for (const [key, e] of Object.entries(q || {})) {
+    if (e.table === 'config' && key === 'config:cfg') { out['config:' + FIRST] = { ...e, id: FIRST, item: { ...e.item, site: FIRST } }; continue; }
+    out[key] = e.item ? { ...e, item: inSite(e.item) } : e;
+  }
+  return out;
 }
 const readLocal = key => { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } };
 
@@ -39,13 +75,15 @@ export async function loadStore() {
       }
     }
     fill(data);
-    queue = q || {};
+    queue = fixQueue(q);
   } catch (e) {
     // IndexedDB non disponibile (navigazione privata su browser vecchi): uso il localStorage
     useLocal = true;
     fill(readLocal(LK));
-    queue = readLocal(QK) || {};
+    queue = fixQueue(readLocal(QK));
   }
+  // Riscrivo subito nel formato attuale (dati delle versioni precedenti → terreno s1)
+  save(); saveQueue();
   // Chiedo al browser di non cancellare i dati quando lo spazio scarseggia
   try { await navigator.storage?.persist?.(); } catch (e) { /* non importa */ }
 }
@@ -66,7 +104,7 @@ function write(key, value) {
 // Attende che tutte le scritture siano finite (usato nelle prove e prima di uscire)
 export const flushWrites = () => chain;
 
-export function save() { write('dati', S); return true; }
+export function save() { write('dati', { v: 2, cur: S.site, ...D }); return true; }
 
 /* ---------- Coda delle modifiche da inviare ---------- */
 // Una voce per elemento ("plantings:p_abc"): vale solo l'ultima modifica.
@@ -101,75 +139,137 @@ function commit() {
   return ok;
 }
 
-/* ---------- Modifiche ai dati ---------- */
-export function addPlant(doc) { S.plants.push(doc); enqueue('plantings', doc.id, 'up', doc); return commit(); }
-export function removePlant(id) { S.plants = S.plants.filter(x => x.id !== id); enqueue('plantings', id, 'del'); return commit(); }
-export function addLog(doc) { S.logs.push(doc); enqueue('logs', doc.id, 'up', doc); return commit(); }
-export function removeLog(id) { S.logs = S.logs.filter(x => x.id !== id); enqueue('logs', id, 'del'); return commit(); }
-export function saveFeature(f) {
-  S.features = S.features.filter(x => x.id !== f.id).concat(f);
-  enqueue('map_features', f.id, 'up', f);
-  return commit();
+/* ---------- Terreni ---------- */
+export const siteName = id => (D.sites.find(x => x.id === id) || {}).name || '';
+export function setSite(id) {
+  if (!D.sites.some(x => x.id === id)) return;
+  S.site = id; refresh(); save(); renderAll();
 }
-export function saveFeatures(list) {
-  const ids = new Set(list.map(f => f.id));
-  S.features = S.features.filter(x => !ids.has(x.id)).concat(list);
-  list.forEach(f => enqueue('map_features', f.id, 'up', f));
-  return commit();
+export function saveSite(site) {
+  D.sites = D.sites.filter(x => x.id !== site.id).concat({ props: {}, ...site });
+  enqueue('sites', site.id, 'up', D.sites.find(x => x.id === site.id));
+  refresh(); return commit();
 }
-export function removeFeature(id) { S.features = S.features.filter(x => x.id !== id); enqueue('map_features', id, 'del'); return commit(); }
-export function setCfg(cfg) { S.cfg = { ...S.cfg, ...cfg }; enqueue('config', 'cfg', 'up', S.cfg); return commit(); }
+export function addSite(name, cfg) {
+  const id = 's_' + Date.now().toString(36);
+  D.sites.push({ id, name, props: {} });
+  D.cfgs[id] = { ...DEF, ...cfg };
+  enqueue('sites', id, 'up', D.sites.at(-1));
+  enqueue('config', id, 'up', { ...D.cfgs[id], site: id });
+  S.site = id; refresh();
+  return commit() && id;
+}
+// Cancella un terreno con tutti i suoi dati (solo se non è l'unico)
+export function removeSite(id) {
+  if (D.sites.length < 2) return false;
+  for (const [list, table] of [['plants', 'plantings'], ['logs', 'logs'], ['features', 'map_features']]) {
+    D[list].filter(x => x.site === id).forEach(x => enqueue(table, x.id, 'del'));
+    D[list] = D[list].filter(x => x.site !== id);
+  }
+  D.sites = D.sites.filter(x => x.id !== id);
+  delete D.cfgs[id];
+  enqueue('sites', id, 'del');
+  enqueue('config', id, 'del');
+  refresh(); return commit();
+}
+
+/* ---------- Modifiche ai dati (sempre nel terreno attuale) ---------- */
+const here = x => ({ ...x, site: x.site || S.site });
+function put(list, table, doc) {
+  doc = here(doc);
+  D[list] = D[list].filter(x => x.id !== doc.id).concat(doc);
+  enqueue(table, doc.id, 'up', doc);
+}
+function drop(list, table, id) { D[list] = D[list].filter(x => x.id !== id); enqueue(table, id, 'del'); }
+const done = () => { refresh(); return commit(); };
+
+export function addPlant(doc) { put('plants', 'plantings', doc); return done(); }
+export function removePlant(id) { drop('plants', 'plantings', id); return done(); }
+export function addLog(doc) { put('logs', 'logs', doc); return done(); }
+export function removeLog(id) { drop('logs', 'logs', id); return done(); }
+export function saveFeature(f) { put('features', 'map_features', f); return done(); }
+export function saveFeatures(list) { list.forEach(f => put('features', 'map_features', f)); return done(); }
+export function removeFeature(id) { drop('features', 'map_features', id); return done(); }
+export function setCfg(cfg) {
+  D.cfgs[S.site] = { ...DEF, ...(D.cfgs[S.site] || {}), ...cfg, k: 'cfg', id: 'cfg' };
+  enqueue('config', S.site, 'up', { ...D.cfgs[S.site], site: S.site });
+  return done();
+}
 
 // Mette in coda tutti i dati presenti (per caricarli online la prima volta)
 export function enqueueAll() {
-  enqueue('config', 'cfg', 'up', S.cfg);
-  S.plants.forEach(p => enqueue('plantings', p.id, 'up', p));
-  S.logs.forEach(l => enqueue('logs', l.id, 'up', l));
-  S.features.forEach(f => enqueue('map_features', f.id, 'up', f));
+  D.sites.forEach(x => enqueue('sites', x.id, 'up', x));
+  for (const x of D.sites) enqueue('config', x.id, 'up', { ...DEF, ...(D.cfgs[x.id] || {}), site: x.id });
+  D.plants.forEach(p => enqueue('plantings', p.id, 'up', p));
+  D.logs.forEach(l => enqueue('logs', l.id, 'up', l));
+  D.features.forEach(f => enqueue('map_features', f.id, 'up', f));
   changeFn();
 }
 
 // Sostituisce tutti i dati con quelli scaricati da Supabase.
 // Le modifiche ancora in coda vengono riapplicate sopra, così non si perdono.
 export function replaceFromServer(d) {
-  S.cfg = { ...DEF, ...(d.cfg || {}), k: 'cfg', id: 'cfg' };
-  S.plants = d.plants;
-  S.logs = d.logs;
-  S.features = d.features;
+  D.sites = d.sites; D.cfgs = d.cfgs;
+  D.plants = d.plants.map(inSite); D.logs = d.logs.map(inSite); D.features = d.features.map(inSite);
   for (const e of Object.values(queue)) {
-    if (e.table === 'config') { S.cfg = { ...S.cfg, ...e.item }; continue; }
-    const list = { plantings: 'plants', logs: 'logs', map_features: 'features' }[e.table];
-    S[list] = S[list].filter(x => x.id !== e.id);
-    if (e.op === 'up') S[list].push(e.item);
+    if (e.table === 'config') {
+      if (e.op === 'up') D.cfgs[e.id] = { ...(D.cfgs[e.id] || {}), ...e.item }; else delete D.cfgs[e.id];
+      continue;
+    }
+    const list = { sites: 'sites', plantings: 'plants', logs: 'logs', map_features: 'features' }[e.table];
+    D[list] = D[list].filter(x => x.id !== e.id);
+    if (e.op === 'up') D[list].push(e.item);
   }
+  refresh();
   save();
   renderAll();
 }
 
 // Svuota i dati del dispositivo (all'uscita dall'account)
 export function resetLocal() {
-  S.cfg = { ...DEF }; S.plants = []; S.logs = []; S.features = [];
+  D.sites = []; D.cfgs = {}; D.plants = []; D.logs = []; D.features = [];
+  S.site = FIRST;
   clearPending();
+  refresh();
   save();
   renderAll();
 }
+// Tutti i dati di tutti i terreni (per il controllo "c'è qualcosa da caricare online?")
+export const hasAnyData = () => D.plants.length > 0 || D.logs.length > 0 || D.features.length > 0 || D.sites.length > 1;
 
 /* ---------- Backup ---------- */
-// Formato della versione legacy: {cfg, plants, logs}, più "features" (la mappa) se presente
-export const backup = () => JSON.stringify({ cfg: S.cfg, plants: S.plants, logs: S.logs, features: S.features });
+// Formato 2: tutti i terreni. Si leggono anche i backup della vecchia app ({cfg, plants, logs})
+// e quelli delle Fasi 1-4 ({cfg, plants, logs, features}): finiscono nel terreno attuale.
+export const backup = () => JSON.stringify({ v: 2, ...D });
 
 export function importData(d) {
   if (!d || !Array.isArray(d.plants) || !Array.isArray(d.logs)) throw new Error('formato');
-  // Ciò che c'era prima va cancellato anche online…
-  S.plants.forEach(p => enqueue('plantings', p.id, 'del'));
-  S.logs.forEach(l => enqueue('logs', l.id, 'del'));
-  // La mappa viene sostituita solo se il backup la contiene (i backup della vecchia app non l'hanno)
-  if (Array.isArray(d.features)) S.features.forEach(f => enqueue('map_features', f.id, 'del'));
-  // …e sostituito dal contenuto del backup.
-  S.cfg = { ...DEF, ...(d.cfg || {}), k: 'cfg', id: 'cfg' };
-  S.plants = d.plants.filter(p => p && p.id && p.k === 'p');
-  S.logs = d.logs.filter(l => l && l.id && l.k === 'l');
-  if (Array.isArray(d.features)) S.features = d.features.filter(f => f && f.id && f.kind && f.geom);
+  const okP = p => p && p.id && p.k === 'p', okL = l => l && l.id && l.k === 'l', okF = f => f && f.id && f.kind && f.geom;
+  if (d.v === 2) {
+    // Backup completo: sostituisce tutto, anche online
+    D.sites.forEach(x => { enqueue('sites', x.id, 'del'); enqueue('config', x.id, 'del'); });
+    D.plants.forEach(p => enqueue('plantings', p.id, 'del'));
+    D.logs.forEach(l => enqueue('logs', l.id, 'del'));
+    D.features.forEach(f => enqueue('map_features', f.id, 'del'));
+    D.sites = arr(d.sites).filter(x => x && x.id);
+    D.cfgs = d.cfgs || {};
+    D.plants = d.plants.filter(okP).map(inSite);
+    D.logs = d.logs.filter(okL).map(inSite);
+    D.features = arr(d.features).filter(okF).map(inSite);
+  } else {
+    // Backup di un solo terreno: sostituisce il terreno attuale
+    const cur = S.site, mine = x => x.site === cur;
+    D.plants.filter(mine).forEach(p => enqueue('plantings', p.id, 'del'));
+    D.logs.filter(mine).forEach(l => enqueue('logs', l.id, 'del'));
+    // La mappa viene sostituita solo se il backup la contiene (i backup della vecchia app non l'hanno)
+    if (Array.isArray(d.features)) D.features.filter(mine).forEach(f => enqueue('map_features', f.id, 'del'));
+    D.cfgs[cur] = { ...DEF, ...(d.cfg || {}), k: 'cfg', id: 'cfg' };
+    const put2 = x => ({ ...x, site: cur });
+    D.plants = D.plants.filter(x => !mine(x)).concat(d.plants.filter(okP).map(put2));
+    D.logs = D.logs.filter(x => !mine(x)).concat(d.logs.filter(okL).map(put2));
+    if (Array.isArray(d.features)) D.features = D.features.filter(x => !mine(x)).concat(d.features.filter(okF).map(put2));
+  }
+  refresh();
   enqueueAll();
   if (!commit()) throw new Error('salvataggio');
 }

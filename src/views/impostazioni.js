@@ -1,12 +1,29 @@
 // Schermata "Impostazioni": account, dimensioni del campo e backup (copia / ripristina).
-import { S, backup, importData, pendingCount, setCfg } from '../store.js';
+import { S, addSite, backup, importData, pendingCount, removeSite, saveSite, setCfg, setSite, siteName } from '../store.js';
+import { slopeFactor } from '../logic/dtm.js';
 import { $, esc, num, status } from '../util.js';
 import { bedArea } from '../logic/rotazione.js';
 import { enabled, getUser, needsUpload, sendLink, signOut, syncNow, uploadLocal, verifyCode } from '../sync.js';
 
 export function fillCfg() {
   $('#cBeds').value = S.cfg.beds; $('#cLen').value = S.cfg.len; $('#cWid').value = S.cfg.wid; $('#cY0').value = S.cfg.y0;
-  $('#cInfo').textContent = `${S.cfg.beds} aiuole da ${num(bedArea(), 2)} m² = ${num(S.cfg.beds * bedArea())} m² coltivati. Con corridoi da 45 cm occupano circa ${num(S.cfg.beds * S.cfg.len * (S.cfg.wid + 0.45))} m² di terreno. Le aiuole sono divise in 5 blocchi intercalati (A, B, C, D, E, A…), così due aiuole vicine non hanno mai la stessa famiglia.`;
+  $('#cSlope').value = S.cfg.slope ?? '';
+  $('#cSite').textContent = siteName(S.site);
+  const k = slopeFactor(S.cfg.slope);
+  $('#cInfo').textContent = !S.cfg.beds ? 'Questo terreno non ha un orto ad aiuole: usa la Mappa per campi, frutteti, boschi e prati.' :
+    `${S.cfg.beds} aiuole da ${num(bedArea(), 2)} m² = ${num(S.cfg.beds * bedArea())} m² coltivati (misure in pianta${S.cfg.slope ? `; sul terreno, con pendenza ${num(S.cfg.slope, 1)}%, ${num(S.cfg.beds * bedArea() * k)} m² e aiuole lunghe ${num(S.cfg.len * k, 2)} m se corrono lungo la pendenza` : ''}). Con corridoi da 45 cm occupano circa ${num(S.cfg.beds * S.cfg.len * (S.cfg.wid + 0.45))} m² di terreno. Le aiuole sono divise in 5 blocchi intercalati (A, B, C, D, E, A…), così due aiuole vicine non hanno mai la stessa famiglia.`;
+  renderSites();
+}
+
+// Menu in alto ed elenco dei terreni in Impostazioni
+function renderSites() {
+  $('#siteSel').innerHTML = S.sites.map(x => `<option value="${esc(x.id)}"${x.id === S.site ? ' selected' : ''}>${esc(x.name || 'Senza nome')}</option>`).join('')
+    + '<option value="+">＋ Nuovo terreno…</option>';
+  $('#sitesList').innerHTML = S.sites.map(x => `<div class="siterow" data-site="${esc(x.id)}">
+    <input value="${esc(x.name)}" aria-label="Nome del terreno" maxlength="60">
+    <button type="button" data-act="ren">Rinomina</button>
+    ${x.id === S.site ? '<span class="muted">(scelto)</span>' : '<button type="button" data-act="go">Apri</button>'}
+    ${S.sites.length > 1 ? '<button type="button" data-act="del">Elimina</button>' : ''}</div>`).join('');
 }
 
 // Riquadro "Account": modulo di accesso oppure utente collegato
@@ -23,8 +40,39 @@ export function renderAccount() {
 export function initImpostazioni() {
   $('#cForm').addEventListener('submit', e => {
     e.preventDefault();
-    const ok = setCfg({ beds: Math.max(5, +$('#cBeds').value | 0), len: +$('#cLen').value, wid: +$('#cWid').value, y0: +$('#cY0').value | 0 });
+    const sl = $('#cSlope').value === '' ? null : Math.max(0, +$('#cSlope').value);
+    const ok = setCfg({ beds: Math.max(0, +$('#cBeds').value | 0), len: +$('#cLen').value, wid: +$('#cWid').value, y0: +$('#cY0').value | 0, slope: sl });
     status(ok ? 'Impostazioni salvate' : 'Attenzione: salvataggio sul dispositivo non riuscito');
+  });
+
+  /* ---------- Terreni ---------- */
+  $('#siteSel').addEventListener('change', e => {
+    if (e.target.value === '+') {
+      e.target.value = S.site;
+      location.hash = 'impostazioni';
+      $('#sitesCard').scrollIntoView({ behavior: 'smooth' });
+      $('#snName').focus();
+      return;
+    }
+    setSite(e.target.value);
+    status('Terreno: ' + siteName(S.site));
+  });
+  $('#siteNew').addEventListener('submit', e => {
+    e.preventDefault();
+    const name = $('#snName').value.trim();
+    addSite(name, { beds: Math.max(0, +$('#snBeds').value | 0) });
+    $('#snName').value = '';
+    status('Terreno aggiunto: ' + name + '. Ora è quello scelto: disegnalo sulla Mappa.');
+  });
+  $('#sitesList').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const row = b.closest('[data-site]'), id = row.dataset.site, site = S.sites.find(x => x.id === id);
+    if (b.dataset.act === 'go') setSite(id);
+    if (b.dataset.act === 'ren') { saveSite({ ...site, name: row.querySelector('input').value.trim() }); status('Nome salvato'); }
+    if (b.dataset.act === 'del') {
+      if (!confirm(`Eliminare il terreno "${site.name}" con la sua mappa, il suo piano e il suo registro? Non si può annullare (fai prima un backup).`)) return;
+      removeSite(id);
+    }
   });
 
   /* ---------- Account ---------- */
@@ -92,7 +140,7 @@ export function initImpostazioni() {
     try {
       importData(d);
       $('#bIn').value = '';
-      $('#bMsg').textContent = `Backup ripristinato: ${S.plants.length} colture e ${S.logs.length} registrazioni.`;
+      $('#bMsg').textContent = d.v === 2 ? `Backup ripristinato: ${S.sites.length} terreni.` : `Backup ripristinato nel terreno "${siteName(S.site)}": ${S.plants.length} colture e ${S.logs.length} registrazioni.`;
     } catch (e) {
       $('#bMsg').textContent = e.message === 'salvataggio' ? 'Dati caricati ma non salvati sul dispositivo (memoria piena?).' : 'Il testo incollato non è un backup valido.';
     }

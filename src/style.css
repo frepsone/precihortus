@@ -79,3 +79,9 @@ main section{display:none;padding-bottom:48px}main section.on{display:block}
 .bar a{color:inherit;font-weight:600}
 /* App installata su iPhone: spazio per la barra di stato */
 @media (display-mode:standalone){header{padding-top:max(20px,env(safe-area-inset-top))}}
+/* Scelta del terreno, in alto */
+.sitebar{display:flex;align-items:center;gap:8px;margin:6px 0 12px}
+.sitebar label{margin:0;color:var(--bandInk);opacity:.85;font-size:14px}
+.sitebar select{width:auto;max-width:70vw;min-height:40px;font-weight:600}
+.siterow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line,#ddd)}
+.siterow input{flex:1 1 180px}

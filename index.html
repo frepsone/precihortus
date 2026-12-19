@@ -18,7 +18,7 @@
 <header>
   <div class="wrap">
     <h1>PreciHortus</h1>
-    <p>Aiuole, rotazioni, calendario e registro di campo in un posto solo.</p>
+    <div class="sitebar"><label for="siteSel">Terreno</label><select id="siteSel"></select></div>
     <nav id="nav">
       <a href="#campo">Campo</a><a href="#mappa">Mappa</a><a href="#rotazione">Rotazione</a><a href="#colture">Colture</a><a href="#calendario">Calendario</a><a href="#registro">Registro</a><a href="#impostazioni">Impostazioni</a>
     </nav>
@@ -74,8 +74,10 @@
     <button type="button" id="mapSeriesBtn">Serie di aiuole</button>
     <button type="button" id="mapEdit">Modifica forme</button>
     <button type="button" id="mapMove">Sposta forme</button>
+    <button type="button" id="mapDtm">⛰️ Pendenze dal DTM</button>
     <button type="button" id="mapFit">Inquadra tutto</button>
   </div>
+  <p class="muted" id="mapDtmMsg" style="font-size:13px;margin:4px 0"></p>
   <div id="map"></div>
   <div class="card" id="mapSeries" hidden>
     <h2 style="font-size:26px">Serie di aiuole</h2>
@@ -133,7 +135,7 @@
     <h2 style="font-size:28px">Nuova registrazione</h2>
     <form id="lForm" class="row" style="margin-top:10px">
       <div><label for="lDate">Data</label><input type="date" id="lDate" required></div>
-      <div><label for="lBed">Aiuola</label><select id="lBed"></select></div>
+      <div><label for="lBed">Dove</label><select id="lBed"></select></div>
       <div><label for="lType">Tipo</label><select id="lType">
         <option value="irr">Irrigazione (litri)</option>
         <option value="fert">Fertirrigazione (litri)</option>
@@ -152,6 +154,7 @@
   <h2 style="font-size:24px;margin-top:20px">Resa per aiuola</h2>
   <div class="scroll"><table class="stack" id="sumTab"></table></div>
   <h2 style="font-size:24px;margin-top:20px">Ultime registrazioni</h2>
+  <div id="sumArea" hidden><h2 style="font-size:24px;margin-top:18px">Per appezzamento</h2><div class="scroll"><table class="stack" id="sumAreaTab"></table></div></div>
   <div class="scroll"><table class="stack" id="lTab"></table></div>
 </section>
 
@@ -185,20 +188,31 @@
       <p style="margin:6px 0"><b>Android (Chrome):</b> tocca ⋮ in alto a destra, poi <b>Installa app</b> (o <b>Aggiungi a schermata Home</b>).</p>
     </div>
   </div>
+  <div class="card" id="sitesCard">
+    <h2 style="font-size:28px">Terreni</h2>
+    <p class="muted">Ogni terreno ha la sua mappa, il suo piano delle aiuole e il suo registro. Quello che vedi nelle altre schede è il terreno scelto in alto.</p>
+    <div id="sitesList"></div>
+    <form id="siteNew" class="row" style="margin-top:10px">
+      <div><label for="snName">Nuovo terreno</label><input id="snName" placeholder="es. Azienda di Guiglia" required maxlength="60"></div>
+      <div><label for="snBeds">Aiuole nel piano (0 se non c'è un orto)</label><input type="number" id="snBeds" min="0" max="300" value="0" required></div>
+      <div style="flex:0 0 auto"><button class="pri" type="submit">Aggiungi</button></div>
+    </form>
+  </div>
   <div class="card">
-    <h2 style="font-size:28px">Il tuo campo</h2>
+    <h2 style="font-size:28px">Il tuo campo · <span id="cSite"></span></h2>
     <form id="cForm" class="row" style="margin-top:10px">
-      <div><label for="cBeds">Numero di aiuole</label><input type="number" id="cBeds" min="5" max="300" required></div>
+      <div><label for="cBeds">Numero di aiuole</label><input type="number" id="cBeds" min="0" max="300" required></div>
       <div><label for="cLen">Lunghezza aiuola (m)</label><input type="number" id="cLen" step="0.5" min="1" required></div>
       <div><label for="cWid">Larghezza aiuola (m)</label><input type="number" id="cWid" step="0.05" min="0.3" required></div>
       <div><label for="cY0">Anno di partenza rotazione</label><input type="number" id="cY0" min="2020" max="2100" required></div>
+      <div><label for="cSlope">Pendenza media aiuole (%)</label><input type="number" id="cSlope" min="0" max="100" step="0.1" placeholder="pianura"></div>
       <div style="flex:0 0 auto"><button class="pri" type="submit">Salva</button></div>
     </form>
     <p class="muted" id="cInfo"></p>
   </div>
   <div class="card">
     <h2 style="font-size:28px">Backup</h2>
-    <p class="muted">Copia tutti i dati come testo da conservare, oppure incolla un backup per ripristinarlo.</p>
+    <p class="muted">Copia tutti i dati (di tutti i terreni) come testo da conservare, oppure incolla un backup per ripristinarlo. Un backup della vecchia app o di un solo terreno sostituisce solo il terreno scelto in alto.</p>
     <div class="row"><button type="button" id="bCopy">Copia backup</button><button type="button" id="bLocal" hidden>Carica online i dati di questo dispositivo</button></div>
     <label for="bIn" style="margin-top:12px">Incolla qui un backup</label>
     <textarea id="bIn" rows="4"></textarea>

@@ -92,3 +92,16 @@ export function bedAt(features, pt) {
   const f = features.find(x => x.kind === 'bed' && +x.props?.bed && pointInPolygon(pt, x.geom));
   return f ? +f.props.bed : 0;
 }
+
+// Direzione del lato più lungo di un poligono, come azimut in gradi (0 = nord, 90 = est)
+export function longestSideAzimuth(g) {
+  if (!g || g.type !== 'Polygon') return null;
+  const r = g.coordinates[0];
+  let m = 0, az = null;
+  for (let i = 1; i < r.length; i++) {
+    const [x, y] = toXY(r[i - 1], r[i]);
+    const d = Math.hypot(x, y);
+    if (d > m) { m = d; az = (Math.atan2(x, y) * 180 / Math.PI + 360) % 360; }
+  }
+  return az;
+}

@@ -5,6 +5,7 @@ import { S, addPlant, removePlant } from '../store.js';
 import { $, esc, num, status, uid } from '../util.js';
 import { MD, MN, add, mtxt, nice, pd, today } from '../logic/date.js';
 import { BL, bedArea, blockOf, rot, secOf } from '../logic/rotazione.js';
+import { areaLabel, loggable } from '../data/aree.js';
 import { cvOf, cvWin, hasCyc, ops, tl } from '../logic/calendario.js';
 
 // Barra di un periodo sulla linea dei 12 mesi (a e b in giorni dell'anno; può scavalcare dicembre)
@@ -20,9 +21,12 @@ export function opts() {
   const beds = Array.from({ length: S.cfg.beds }, (_, i) => i + 1);
   const pb = $('#pBed').value, lb = $('#lBed').value;
   $('#pBed').innerHTML = beds.map(b => `<option value="${b}">Aiuola ${b} (settore ${secOf(b)}, blocco ${BL[blockOf(b)]})</option>`).join('');
-  $('#lBed').innerHTML = '<option value="0">Tutto l\'orto</option>' + beds.map(b => `<option value="${b}">Aiuola ${b}</option>`).join('');
+  const areas = loggable(S.features);
+  $('#lBed').innerHTML = `<option value="0">Tutto il terreno</option>`
+    + (beds.length ? '<optgroup label="Aiuole">' + beds.map(b => `<option value="${b}">Aiuola ${b}</option>`).join('') + '</optgroup>' : '')
+    + (areas.length ? '<optgroup label="Appezzamenti">' + areas.map(f => `<option value="f:${esc(f.id)}">${esc(areaLabel(f))}</option>`).join('') + '</optgroup>' : '');
   if (pb && +pb <= S.cfg.beds) $('#pBed').value = pb;
-  if (lb && +lb <= S.cfg.beds) $('#lBed').value = lb;
+  if (lb && [...$('#lBed').options].some(o => o.value === lb)) $('#lBed').value = lb;
 }
 
 export function preview() {

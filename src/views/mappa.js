@@ -12,7 +12,8 @@ import { $, esc, num, uid } from '../util.js';
 import { nice, pd, today } from '../logic/date.js';
 import { BL, blockOf, rot, secOf } from '../logic/rotazione.js';
 import { activeOn } from '../logic/calendario.js';
-import { area, bedSeries, length, longestSide } from '../logic/geo.js';
+import { area, bedSeries, length, longestSide, longestSideAzimuth } from '../logic/geo.js';
+import { DTM_CREDIT, areaSlope, aspectName, lineProfile, pointElevation, slopeFactor } from '../logic/dtm.js';
 import { GPS_NOTE, accLevel, available as gpsAvailable, averagePosition, errorText, keepAwake, lastFix, makeTrack, onFix, startWatch, stopWatch, watching } from '../logic/gps.js';
 import { TYPES } from '../data/catalogo.js';
 import { openBed } from './campo.js';
@@ -29,8 +30,14 @@ export const KINDS = {
   structure: { label: 'Struttura',     shape: 'Polygon', hint: 'Disegna il contorno (serra, capanno, cisterna…); per chiudere tocca il primo punto.' },
   drip:      { label: 'Linea irrigua', shape: 'Line',    hint: 'Tocca i punti lungo la linea; per finire tocca di nuovo l\'ultimo punto (o premi Fine).' },
   point:     { label: 'Punto',         shape: 'CircleMarker', hint: 'Tocca il punto sulla mappa (pozzetto, rubinetto, campione di suolo…).' },
+  field:     { label: 'Campo (seminativo)', shape: 'Polygon', hint: 'Tocca gli angoli del campo; per chiudere tocca il primo punto (o premi Fine).' },
+  orchard:   { label: 'Frutteto',      shape: 'Polygon', hint: 'Disegna il contorno del frutteto; per chiudere tocca il primo punto (o premi Fine).' },
+  vineyard:  { label: 'Vigneto',       shape: 'Polygon', hint: 'Disegna il contorno del vigneto; per chiudere tocca il primo punto (o premi Fine).' },
+  meadow:    { label: 'Prato / pascolo', shape: 'Polygon', hint: 'Disegna il contorno del prato; per chiudere tocca il primo punto (o premi Fine).' },
+  wood:      { label: 'Bosco',         shape: 'Polygon', hint: 'Disegna il contorno del bosco; per chiudere tocca il primo punto (o premi Fine).' },
 };
-const ORDER = ['sector', 'path', 'structure', 'bed', 'hedge', 'drip', 'tree', 'point']; // dal basso verso l'alto
+const ORDER = ['wood', 'meadow', 'field', 'orchard', 'vineyard', 'sector', 'path', 'structure', 'bed', 'hedge', 'drip', 'tree', 'point']; // dal basso verso l'alto
+const ROWS = new Set(['orchard', 'vineyard']); // impianti a filari
 
 /* ---------- Colori ---------- */
 // I colori delle famiglie sono variabili CSS (var(--sol)…): la mappa ha bisogno del valore vero.
@@ -58,18 +65,59 @@ function styleOf(f, selected) {
     case 'drip': return { color: '#1e88e5', weight: 3, ...sel };
     case 'tree': return { color: '#1b5e20', weight: 2, fillColor: '#43a047', fillOpacity: .5, ...sel };
     case 'point': return { color: '#ffffff', weight: 2, fillColor: '#8e24aa', fillOpacity: 1, radius: 7, ...sel };
+    case 'field': return { color: '#f9a825', weight: 2, fillColor: '#fdd835', fillOpacity: .25, ...sel };
+    case 'orchard': return { color: '#c62828', weight: 2, fillColor: '#ef9a9a', fillOpacity: .3, ...sel };
+    case 'vineyard': return { color: '#6a1b9a', weight: 2, fillColor: '#ce93d8', fillOpacity: .3, ...sel };
+    case 'meadow': return { color: '#9ccc65', weight: 2, fillColor: '#c5e1a5', fillOpacity: .25, ...sel };
+    case 'wood': return { color: '#1b5e20', weight: 2, fillColor: '#2e7d32', fillOpacity: .35, ...sel };
   }
   return sel;
 }
 
 /* ---------- Misure ---------- */
+// Misure "in pianta" (come catasto e PAC) e "sul terreno" (lungo la pendenza).
+// Aiuole senza pendenza propria usano la pendenza media delle aiuole del terreno (Impostazioni).
+const slopeOf = f => (f.props?.slope != null ? +f.props.slope : f.kind === 'bed' && S.cfg.slope != null ? +S.cfg.slope : null);
 const bedLen = f => +f.props?.len || longestSide(f.geom);
+// lunghezza vera dell'aiuola: con la pendenza lungo il lato lungo (dal DTM) o, se manca, con la pendenza intera
+const bedLenReal = f => bedLen(f) * slopeFactor(f.props?.slopeLen ?? slopeOf(f));
 const dripOfBed = f => (+f.props?.drip || 0) * bedLen(f);
+const dripOfBedReal = f => (+f.props?.drip || 0) * bedLenReal(f);
+const areaReal = f => area(f.geom) * slopeFactor(slopeOf(f));
+const lineReal = f => (f.props?.len3d ? +f.props.len3d : length(f.geom) * slopeFactor(slopeOf(f)));
 function measureText(f) {
-  if (f.kind === 'tree') return `chioma di ${num(f.props?.diameter, 1)} m di diametro${f.props?.acc ? ` · posizione GPS ±${num(f.props.acc)} m` : ''}`;
-  if (f.geom.type === 'Point') return `${f.geom.coordinates[1].toFixed(6)}, ${f.geom.coordinates[0].toFixed(6)}${f.props?.acc ? ` · posizione GPS ±${num(f.props.acc)} m` : ''}`;
-  if (f.geom.type === 'LineString') return `${num(length(f.geom), 1)} m`;
-  return `${num(area(f.geom), 1)} m²`;
+  const z = f.props?.z != null ? ` · quota ${num(f.props.z, 1)} m` : '';
+  if (f.kind === 'tree') return `chioma di ${num(f.props?.diameter, 1)} m di diametro${f.props?.acc ? ` · posizione GPS ±${num(f.props.acc)} m` : ''}${z}`;
+  if (f.geom.type === 'Point') return `${f.geom.coordinates[1].toFixed(6)}, ${f.geom.coordinates[0].toFixed(6)}${f.props?.acc ? ` · posizione GPS ±${num(f.props.acc)} m` : ''}${z}`;
+  const p = slopeOf(f);
+  if (f.geom.type === 'LineString') return `${num(length(f.geom), 1)} m in pianta${p ? ` · <b>${num(lineReal(f), 1)} m sul terreno</b>` : ''}`;
+  const a = area(f.geom);
+  const big = a >= 5000 ? ` (${num(a / 10000, 2)} ha)` : '';
+  return `${num(a, 1)} m² in pianta${big}${p ? ` · <b>${num(areaReal(f), 1)} m² sul terreno</b>` : ''}`;
+}
+function slopeText(f) {
+  const p = f.props || {}, s = slopeOf(f);
+  if (s == null) return f.geom.type === 'Point' ? '' : 'Pendenza non indicata: misure in pianta (come terreno piano).';
+  let t = `Pendenza ${num(s, 1)}%`;
+  if (p.slope == null && f.kind === 'bed') t += ' (media delle aiuole, da Impostazioni)';
+  if (p.aspect != null) t += `, esposta a ${aspectName(p.aspect)}`;
+  if (p.slopeLen != null) t += ` · lungo l'aiuola ${num(p.slopeLen, 1)}%`;
+  if (p.zmin != null) t += ` · quota ${num(p.zmin, 1)}–${num(p.zmax, 1)} m`;
+  if (p.src) t += ` · da ${p.src}`;
+  return t;
+}
+
+// Calcolo dal DTM della Regione e salvataggio nell'elemento
+async function dtmFor(f) {
+  const g = f.geom, props = { ...f.props };
+  for (const k of ['slope', 'aspect', 'slopeLen', 'zmin', 'zmax', 'len3d', 'z', 'src']) delete props[k];
+  if (g.type === 'Point') Object.assign(props, await pointElevation(g.coordinates));
+  else if (g.type === 'Polygon' || g.type === 'MultiPolygon') {
+    const r = await areaSlope(g, f.kind === 'bed' ? longestSideAzimuth(g) : null);
+    delete r.n;
+    Object.assign(props, r);
+  } else Object.assign(props, await lineProfile(g));
+  return { ...f, props };
 }
 
 /* ---------- Stato della schermata ---------- */
@@ -110,12 +158,8 @@ function initMap() {
   // livello per la mia posizione GPS, sopra a tutto (anche ai numeri delle aiuole)
   map.createPane('gps').style.zIndex = 660;
 
-  // Inquadratura: l'ultima usata, altrimenti tutti gli elementi, altrimenti Bologna
-  let view = null;
-  try { view = JSON.parse(localStorage.getItem('precihortus-vista')); } catch (e) { /* niente */ }
-  if (view) map.setView(view.c, view.z);
-  else map.setView([44.4949, 11.3426], 13);
-  map.on('moveend', () => localStorage.setItem('precihortus-vista', JSON.stringify({ c: map.getCenter(), z: map.getZoom() })));
+  map.attributionControl.addAttribution(DTM_CREDIT);
+  map.on('moveend', () => localStorage.setItem(viewKey(), JSON.stringify({ c: map.getCenter(), z: map.getZoom() })));
   const lowZoom = () => map.getContainer().classList.toggle('lowzoom', map.getZoom() < 19);
   map.on('zoomend', () => { lowZoom(); restyle(); }); lowZoom();
 
@@ -131,7 +175,34 @@ function initMap() {
   });
 
   redraw();
-  if (!view && S.features.length) fitAll();
+  goToSite();
+}
+
+// Inquadratura di ogni terreno: l'ultima usata, altrimenti tutti i suoi elementi, altrimenti Bologna
+let shownSite = null;
+const viewKey = () => 'precihortus-vista-' + S.site;
+function goToSite() {
+  shownSite = S.site;
+  let view = null;
+  try { view = JSON.parse(localStorage.getItem(viewKey()) || (S.site === 's1' ? localStorage.getItem('precihortus-vista') : 'null')); } catch (e) { /* niente */ }
+  if (view) map.setView(view.c, view.z);
+  else if (S.features.length) fitAll();
+  else map.setView([44.4949, 11.3426], 13);
+}
+
+// Pendenza dal DTM per tutti gli elementi del terreno che non ce l'hanno ancora
+async function dtmAll() {
+  const todo = S.features.filter(f => !f.props?.src || /ricalcola/.test(f.props.src));
+  if (!todo.length) { $('#mapDtmMsg').textContent = 'Tutti gli elementi hanno già i valori del DTM.'; return; }
+  if (!confirm(`Calcolo pendenza e quote dal DTM della Regione per ${todo.length} elementi (serve la rete). Le pendenze scritte a mano verranno sostituite. Procedo?`)) return;
+  $('#mapDtm').disabled = true;
+  let ok = 0, ko = 0;
+  for (const f of todo) {
+    $('#mapDtmMsg').textContent = `Calcolo ${ok + ko + 1} di ${todo.length}…`;
+    try { saveFeature(await dtmFor(featById(f.id) || f)); ok++; } catch (e) { ko++; if (!navigator.onLine) break; }
+  }
+  $('#mapDtm').disabled = false;
+  $('#mapDtmMsg').textContent = `Fatto: ${ok} elementi calcolati${ko ? `, ${ko} non riusciti (zona non coperta o rete assente)` : ''}. ${DTM_CREDIT}.`;
 }
 
 /* ---------- Disegno degli elementi ---------- */
@@ -186,7 +257,10 @@ function geomOf(ly) {
 function updateGeom(id, ly) {
   const f = featById(id); if (!f) return;
   const { geom, diameter } = geomOf(ly);
-  saveFeature({ ...f, geom, props: diameter ? { ...f.props, diameter } : f.props });
+  const props = { ...f.props, ...(diameter ? { diameter } : {}) };
+  // la forma è cambiata: i valori presi dal DTM non valgono più (la pendenza resta, va ricalcolata)
+  if (props.src) { for (const k of ['len3d', 'zmin', 'zmax', 'z', 'slopeLen', 'aspect']) delete props[k]; props.src = 'forma cambiata: ricalcola'; }
+  saveFeature({ ...f, geom, props });
   if (selected === id) renderInfo();
 }
 
@@ -256,7 +330,12 @@ function renderInfo() {
   box.hidden = false;
   const k = KINDS[f.kind];
   let h = `<h2 style="font-size:26px">${esc(k.label)}${f.kind === 'bed' && f.props?.bed ? ' ' + f.props.bed : ''}${f.name ? ' · ' + esc(f.name) : ''}</h2>
-  <p class="muted">${measureText(f)}${f.kind === 'bed' ? ` · lunga ${num(bedLen(f), 1)} m · ${num(dripOfBed(f), 1)} m di ala gocciolante` : ''}</p>`;
+  <p class="muted">${measureText(f)}${f.kind === 'bed' ? ` · lunga ${num(bedLen(f), 1)} m · ${num(dripOfBedReal(f), 1)} m di ala gocciolante${slopeOf(f) ? ' (lungo la pendenza)' : ''}` : ''}</p>
+  ${slopeText(f) ? `<p class="muted" style="margin-top:-6px">${slopeText(f)}</p>` : ''}`;
+  if (ROWS.has(f.kind) && +f.props?.rowGap > 0) {
+    const A = areaReal(f), rows = A / +f.props.rowGap;
+    h += `<p>Circa <b>${num(rows)} m di filari</b>${+f.props?.plantGap > 0 ? ` e <b>${num(rows / +f.props.plantGap)} piante</b> (sesto ${num(f.props.rowGap, 2)} × ${num(f.props.plantGap, 2)} m)` : ''}, calcolati dalla superficie${slopeOf(f) ? ' sul terreno' : ''}.</p>`;
+  }
   if (f.kind === 'bed' && +f.props?.bed) {
     const b = +f.props.bed, d = dateOf(), y = pd(d).getFullYear(), a = activeOn(b, d);
     h += `<p>Settore ${secOf(b)} · blocco ${BL[blockOf(b)]} · nel ${y}: <b>${FAM[rot(blockOf(b), y)][0]}</b><br>
@@ -270,15 +349,40 @@ function renderInfo() {
   if (f.kind === 'bed') h += `<div><label for="fBed">Numero nel piano</label><input type="number" id="fBed" min="0" max="300" value="${+f.props?.bed || 0}"></div>
     <div><label for="fDrip">Ali gocciolanti</label><input type="number" id="fDrip" min="0" max="10" value="${+f.props?.drip || 0}"></div>`;
   if (f.kind === 'tree') h += `<div><label for="fDia">Diametro chioma (m)</label><input type="number" id="fDia" min="0.5" step="0.5" value="${+f.props?.diameter || 4}"></div>`;
+  if (f.kind === 'field' || f.kind === 'meadow') h += `<div><label for="fCrop">Coltura</label><input id="fCrop" value="${esc(f.props?.crop || '')}" placeholder="${f.kind === 'field' ? 'es. frumento tenero' : 'es. medica, prato stabile'}"></div>`;
+  if (ROWS.has(f.kind)) h += `<div><label for="fCrop">Specie e varietà</label><input id="fCrop" value="${esc(f.props?.crop || '')}" placeholder="${f.kind === 'vineyard' ? 'es. Lambrusco Grasparossa' : 'es. ciliegio, susino'}"></div>
+    <div><label for="fRow">Distanza tra le file (m)</label><input type="number" id="fRow" min="0" step="0.1" value="${+f.props?.rowGap || ''}"></div>
+    <div><label for="fPlant">Distanza sulla fila (m)</label><input type="number" id="fPlant" min="0" step="0.1" value="${+f.props?.plantGap || ''}"></div>`;
+  if (f.geom.type !== 'Point') h += `<div><label for="fSlope">Pendenza (%)</label><input type="number" id="fSlope" min="0" max="200" step="0.1" value="${f.props?.slope ?? ''}" placeholder="${f.kind === 'bed' && S.cfg.slope != null ? 'media: ' + S.cfg.slope : 'piano'}"></div>`;
   h += `<div style="flex:0 0 auto"><button class="pri" type="submit">Salva</button></div></form>
-  <div class="row" style="margin-top:8px">${f.kind === 'bed' && +f.props?.bed ? '<button type="button" id="fOpen">Apri nel piano</button>' : ''}<button type="button" id="fDel">Elimina</button></div>`;
+  <div class="row" style="margin-top:8px"><button type="button" id="fDtm">⛰️ ${f.geom.type === 'Point' ? 'Quota' : 'Pendenza'} dal DTM della Regione</button>${f.kind === 'bed' && +f.props?.bed ? '<button type="button" id="fOpen">Apri nel piano</button>' : ''}<button type="button" id="fDel">Elimina</button></div>
+  <p class="muted" id="fDtmMsg" style="font-size:13px">${f.props?.src ? DTM_CREDIT : ''}</p>`;
   box.innerHTML = h;
+  $('#fDtm').addEventListener('click', async () => {
+    $('#fDtm').disabled = true;
+    $('#fDtmMsg').textContent = 'Chiedo le quote al servizio della Regione…';
+    try {
+      saveFeature(await dtmFor(featById(f.id) || f));
+      renderInfo();
+    } catch (e) {
+      $('#fDtmMsg').innerHTML = `<span class="warn">Calcolo non riuscito: ${esc(e.message)}.</span>`;
+      $('#fDtm').disabled = false;
+    }
+  });
 
   $('#fForm').addEventListener('submit', e => {
     e.preventDefault();
     const props = { ...f.props };
     if (f.kind === 'bed') { props.bed = Math.max(0, +$('#fBed').value | 0); props.drip = Math.max(0, +$('#fDrip').value || 0); }
     if (f.kind === 'tree') props.diameter = Math.max(.5, +$('#fDia').value || 4);
+    if ($('#fCrop')) props.crop = $('#fCrop').value.trim();
+    if ($('#fRow')) { props.rowGap = +$('#fRow').value || null; props.plantGap = +$('#fPlant').value || null; }
+    if ($('#fSlope')) {
+      const v = $('#fSlope').value === '' ? null : Math.max(0, +$('#fSlope').value);
+      // pendenza scritta a mano: i valori del DTM che non corrispondono più li tolgo
+      if (v !== (f.props?.slope ?? null)) { for (const k of ['aspect', 'slopeLen', 'len3d', 'src']) delete props[k]; }
+      if (v == null) delete props.slope; else props.slope = v;
+    }
     saveFeature({ ...f, name: $('#fName').value.trim(), props });
     renderInfo();
   });
@@ -295,12 +399,19 @@ function renderFigs() {
   const sumA = l => l.reduce((s, f) => s + area(f.geom), 0);
   const sumL = l => l.reduce((s, f) => s + length(f.geom), 0);
   const beds = of('bed');
-  const dripBeds = beds.reduce((s, f) => s + dripOfBed(f), 0), dripLines = sumL(of('drip'));
-  $('#mapFigs').innerHTML = `
-  <div class="fig"><b>${beds.length}</b><span>aiuole sulla mappa · ${num(sumA(beds))} m²</span></div>
+  const sumAR = l => l.reduce((s, f) => s + areaReal(f), 0);
+  const sumLR = l => l.reduce((s, f) => s + lineReal(f), 0);
+  const sloped = S.features.some(f => slopeOf(f));
+  const dripBeds = beds.reduce((s, f) => s + dripOfBedReal(f), 0), dripLines = sumLR(of('drip'));
+  const real = (l, a = true) => (sloped && l.some(f => slopeOf(f)) ? ` · ${num(a ? sumAR(l) : sumLR(l))} ${a ? 'm²' : 'm'} sul terreno` : '');
+  const ha = l => { const a = sumA(l); return a >= 5000 ? `${num(a / 10000, 2)} ha` : `${num(a)} m²`; };
+  const extra = ['field', 'orchard', 'vineyard', 'meadow', 'wood'].filter(k => of(k).length)
+    .map(k => `<div class="fig"><b>${ha(of(k))}</b><span>${KINDS[k].label.toLowerCase()} (${of(k).length})${real(of(k))}</span></div>`).join('');
+  $('#mapFigs').innerHTML = `${extra}
+  <div class="fig"><b>${beds.length}</b><span>aiuole sulla mappa · ${num(sumA(beds))} m²${real(beds)}</span></div>
   <div class="fig"><b>${num(sumA(of('path')))} m²</b><span>camminamenti</span></div>
-  <div class="fig"><b>${num(sumL(of('hedge')))} m</b><span>di siepe</span></div>
-  <div class="fig"><b>${num(dripBeds + dripLines)} m</b><span>ala gocciolante (${num(dripBeds)} nelle aiuole + ${num(dripLines)} disegnati)</span></div>
+  <div class="fig"><b>${num(sumLR(of('hedge')))} m</b><span>di siepe${sloped ? ' (sul terreno)' : ''}</span></div>
+  <div class="fig"><b>${num(dripBeds + dripLines)} m</b><span>ala gocciolante (${num(dripBeds)} nelle aiuole + ${num(dripLines)} disegnati)${sloped ? ', lungo la pendenza' : ''}</span></div>
   <div class="fig"><b>${of('tree').length}</b><span>alberi</span></div>
   <div class="fig"><b>${num(sumA(of('structure')))} m²</b><span>strutture</span></div>`;
 }
@@ -491,7 +602,7 @@ function cancelRec() {
 // Scelta di cosa diventa il punto o il percorso
 function askSave(p, info) {
   pending = p;
-  const kinds = p.from === 'point' ? ['point', 'tree'] : ['hedge', 'drip', 'path', 'bed', 'sector', 'structure'];
+  const kinds = p.from === 'point' ? ['point', 'tree'] : ['hedge', 'drip', 'path', 'bed', 'sector', 'structure', 'field', 'orchard', 'vineyard', 'meadow', 'wood'];
   $('#gpsKind').innerHTML = kinds.map(k => `<option value="${k}">${KINDS[k].label}${p.from === 'track' && KINDS[k].shape === 'Polygon' ? ' (area)' : ''}</option>`).join('');
   $('#gpsName').value = '';
   $('#gpsSaveInfo').innerHTML = info;
@@ -566,6 +677,7 @@ export function showMappa() {
     $('#mapEdit').addEventListener('click', toggleEdit);
     $('#mapMove').addEventListener('click', toggleMove);
     $('#mapFit').addEventListener('click', fitAll);
+    $('#mapDtm').addEventListener('click', dtmAll);
     $('#mapSeriesBtn').addEventListener('click', openSeries);
     $('#sClose').addEventListener('click', closeSeries);
     $('#sCreate').addEventListener('click', createSeries);
@@ -585,6 +697,12 @@ export function showMappa() {
 // Chiamata dopo ogni modifica ai dati (anche quelle arrivate dalla sincronizzazione)
 export function renderMappa() {
   if (!map) return;
+  if (shownSite !== S.site) { // cambiato terreno
+    if (drawingKind) map.pm.disableDraw();
+    stopModes(); closeSeries(); selected = null;
+    redraw(); goToSite(); renderInfo();
+    return;
+  }
   if (!editing()) redraw(); else renderFigs();
   if (selected && !featById(selected)) selected = null;
   renderInfo();

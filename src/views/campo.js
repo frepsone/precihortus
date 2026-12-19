@@ -12,6 +12,12 @@ let selBed = null;
 
 export function renderCampo() {
   const d = $('#campoData').value || today(), y = pd(d).getFullYear();
+  if (!S.cfg.beds) {
+    $('#campoFigs').innerHTML = '';
+    $('#campoBlocks').innerHTML = `<div class="card"><p>Questo terreno non ha un orto ad aiuole. Disegna campi, frutteti, vigneti, boschi e prati nella <a href="#mappa">Mappa</a>; il registro funziona anche per quelli.</p><p class="muted">Se qui c'è anche un orto, scrivi il numero di aiuole in <a href="#impostazioni">Impostazioni</a>.</p></div>`;
+    $('#bedInfo').hidden = true;
+    return;
+  }
   let busy = 0, tiles = '';
   for (let b = 1; b <= S.cfg.beds; b++) {
     if (b % 5 === 1) tiles += `${b > 1 ? '</div></div>' : ''}<div class="sec"><h3>Settore ${secOf(b)} <span class="muted">aiuole ${b}–${Math.min(b + 4, S.cfg.beds)}</span></h3><div class="beds">`;
