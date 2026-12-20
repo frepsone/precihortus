@@ -118,10 +118,28 @@ export function donePending(key, s) {
 }
 export function clearPending() { queue = {}; saveQueue(); }
 
-function enqueue(table, id, op, item) {
-  queue[table + ':' + id] = { table, id, op, item: op === 'up' ? item : null, seq: ++seq };
+// Ogni voce ricorda di chi è il terreno (o = proprietario, null = io; s = id del terreno online):
+// serve per i terreni condivisi, che online restano nei dati del proprietario.
+function enqueue(table, id, op, item, site) {
+  const local = item?.site || site || (table === 'sites' || table === 'config' ? id : S.site);
+  const r = siteRef(local);
+  queue[table + ':' + id] = { table, id, op, item: op === 'up' ? item : null, site: local, o: r.owner, s: r.sid, seq: ++seq };
   saveQueue();
 }
+
+/* ---------- Terreni condivisi ---------- */
+// Un terreno condiviso con me ha owner (id del proprietario), sid (il suo id online) e role:
+// admin (modifica e invita), editor (modifica), viewer (solo lettura). I miei terreni non hanno owner.
+export function siteRef(local) {
+  const x = D.sites.find(s => s.id === local);
+  return { owner: x?.owner || null, sid: x?.sid || local, role: x?.owner ? x.role || 'viewer' : 'owner' };
+}
+export const myRole = (local = S.site) => siteRef(local).role;
+export const canEdit = (local = S.site) => myRole(local) !== 'viewer';
+let roFn = () => {};
+export const onReadOnly = fn => { roFn = fn; };
+// Blocca le modifiche nei terreni in sola lettura
+function ro(local = S.site) { if (canEdit(local)) return false; roFn(); return true; }
 
 /* ---------- Avvisi agli altri moduli ---------- */
 // Ridisegno di tutte le schermate: lo registra main.js.
@@ -146,6 +164,7 @@ export function setSite(id) {
   S.site = id; refresh(); save(); renderAll();
 }
 export function saveSite(site) {
+  if (ro(site.id)) return false;
   D.sites = D.sites.filter(x => x.id !== site.id).concat({ props: {}, ...site });
   enqueue('sites', site.id, 'up', D.sites.find(x => x.id === site.id));
   refresh(); return commit();
@@ -162,14 +181,19 @@ export function addSite(name, cfg) {
 // Cancella un terreno con tutti i suoi dati (solo se non è l'unico)
 export function removeSite(id) {
   if (D.sites.length < 2) return false;
+  const shared = !!siteRef(id).owner; // terreno di un altro: tolgo solo la copia sul dispositivo (per uscire si usa "Esci")
+  if (!shared) {
+    enqueue('sites', id, 'del');
+    enqueue('config', id, 'del');
+  }
   for (const [list, table] of [['plants', 'plantings'], ['logs', 'logs'], ['features', 'map_features']]) {
-    D[list].filter(x => x.site === id).forEach(x => enqueue(table, x.id, 'del'));
+    if (!shared) D[list].filter(x => x.site === id).forEach(x => enqueue(table, x.id, 'del', null, id));
     D[list] = D[list].filter(x => x.site !== id);
   }
   D.sites = D.sites.filter(x => x.id !== id);
   delete D.cfgs[id];
-  enqueue('sites', id, 'del');
-  enqueue('config', id, 'del');
+  for (const k of Object.keys(queue)) if (queue[k].site === id && shared) delete queue[k];
+  saveQueue();
   refresh(); return commit();
 }
 
@@ -177,34 +201,40 @@ export function removeSite(id) {
 const here = x => ({ ...x, site: x.site || S.site });
 function put(list, table, doc) {
   doc = here(doc);
+  if (ro(doc.site)) return;
   D[list] = D[list].filter(x => x.id !== doc.id).concat(doc);
   enqueue(table, doc.id, 'up', doc);
 }
-function drop(list, table, id) { D[list] = D[list].filter(x => x.id !== id); enqueue(table, id, 'del'); }
+function drop(list, table, id) {
+  const x = D[list].find(y => y.id === id); if (!x || ro(x.site)) return;
+  D[list] = D[list].filter(y => y.id !== id); enqueue(table, id, 'del', null, x.site);
+}
 const done = () => { refresh(); return commit(); };
 
-export function addPlant(doc) { put('plants', 'plantings', doc); return done(); }
-export function addPlants(list) { list.forEach(doc => put('plants', 'plantings', doc)); return done(); }
-export function removePlant(id) { drop('plants', 'plantings', id); return done(); }
-export function addLog(doc) { put('logs', 'logs', doc); return done(); }
-export function removeLog(id) { drop('logs', 'logs', id); return done(); }
-export function saveFeature(f) { put('features', 'map_features', f); return done(); }
-export function saveFeatures(list) { list.forEach(f => put('features', 'map_features', f)); return done(); }
-export function removeFeature(id) { drop('features', 'map_features', id); return done(); }
-export function removeFeatures(ids) { ids.forEach(id => drop('features', 'map_features', id)); return done(); }
+export function addPlant(doc) { if (ro()) return false; put('plants', 'plantings', doc); return done(); }
+export function addPlants(list) { if (ro()) return false; list.forEach(doc => put('plants', 'plantings', doc)); return done(); }
+export function removePlant(id) { if (ro()) return false; drop('plants', 'plantings', id); return done(); }
+export function addLog(doc) { if (ro()) return false; put('logs', 'logs', doc); return done(); }
+export function removeLog(id) { if (ro()) return false; drop('logs', 'logs', id); return done(); }
+export function saveFeature(f) { if (ro()) return false; put('features', 'map_features', f); return done(); }
+export function saveFeatures(list) { if (ro()) return false; list.forEach(f => put('features', 'map_features', f)); return done(); }
+export function removeFeature(id) { if (ro()) return false; drop('features', 'map_features', id); return done(); }
+export function removeFeatures(ids) { if (ro()) return false; ids.forEach(id => drop('features', 'map_features', id)); return done(); }
 export function setCfg(cfg) {
+  if (ro()) return false;
   D.cfgs[S.site] = { ...DEF, ...(D.cfgs[S.site] || {}), ...cfg, k: 'cfg', id: 'cfg' };
   enqueue('config', S.site, 'up', { ...D.cfgs[S.site], site: S.site });
   return done();
 }
 
-// Mette in coda tutti i dati presenti (per caricarli online la prima volta)
+// Mette in coda tutti i dati presenti (per caricarli online la prima volta). Solo i miei terreni.
 export function enqueueAll() {
-  D.sites.forEach(x => enqueue('sites', x.id, 'up', x));
-  for (const x of D.sites) enqueue('config', x.id, 'up', { ...DEF, ...(D.cfgs[x.id] || {}), site: x.id });
-  D.plants.forEach(p => enqueue('plantings', p.id, 'up', p));
-  D.logs.forEach(l => enqueue('logs', l.id, 'up', l));
-  D.features.forEach(f => enqueue('map_features', f.id, 'up', f));
+  const mine = x => !siteRef(x.site).owner;
+  D.sites.filter(x => !x.owner).forEach(x => enqueue('sites', x.id, 'up', x));
+  for (const x of D.sites.filter(x => !x.owner)) enqueue('config', x.id, 'up', { ...DEF, ...(D.cfgs[x.id] || {}), site: x.id });
+  D.plants.filter(mine).forEach(p => enqueue('plantings', p.id, 'up', p));
+  D.logs.filter(mine).forEach(l => enqueue('logs', l.id, 'up', l));
+  D.features.filter(mine).forEach(f => enqueue('map_features', f.id, 'up', f));
   changeFn();
 }
 
@@ -237,7 +267,8 @@ export function resetLocal() {
   renderAll();
 }
 // Tutti i dati di tutti i terreni (per il controllo "c'è qualcosa da caricare online?")
-export const hasAnyData = () => D.plants.length > 0 || D.logs.length > 0 || D.features.length > 0 || D.sites.length > 1;
+// (solo i miei terreni: quelli condivisi con me sono già online)
+export const hasAnyData = () => { const m = x => !siteRef(x.site).owner; return D.plants.some(m) || D.logs.some(m) || D.features.some(m) || D.sites.filter(x => !x.owner).length > 1; };
 
 /* ---------- Backup ---------- */
 // Formato 2: tutti i terreni. Si leggono anche i backup della vecchia app ({cfg, plants, logs})
@@ -248,18 +279,22 @@ export function importData(d) {
   if (!d || !Array.isArray(d.plants) || !Array.isArray(d.logs)) throw new Error('formato');
   const okP = p => p && p.id && p.k === 'p', okL = l => l && l.id && l.k === 'l', okF = f => f && f.id && f.kind && f.geom;
   if (d.v === 2) {
-    // Backup completo: sostituisce tutto, anche online
-    D.sites.forEach(x => { enqueue('sites', x.id, 'del'); enqueue('config', x.id, 'del'); });
-    D.plants.forEach(p => enqueue('plantings', p.id, 'del'));
-    D.logs.forEach(l => enqueue('logs', l.id, 'del'));
-    D.features.forEach(f => enqueue('map_features', f.id, 'del'));
-    D.sites = arr(d.sites).filter(x => x && x.id);
-    D.cfgs = d.cfgs || {};
-    D.plants = d.plants.filter(okP).map(inSite);
-    D.logs = d.logs.filter(okL).map(inSite);
-    D.features = arr(d.features).filter(okF).map(inSite);
+    // Backup completo: sostituisce tutti i MIEI terreni, anche online (quelli condivisi con me restano come sono)
+    const sh = D.sites.filter(x => x.owner), isSh = x => sh.some(y => y.id === x.site);
+    D.sites.filter(x => !x.owner).forEach(x => { enqueue('sites', x.id, 'del'); enqueue('config', x.id, 'del'); });
+    D.plants.filter(x => !isSh(x)).forEach(p => enqueue('plantings', p.id, 'del', null, p.site));
+    D.logs.filter(x => !isSh(x)).forEach(l => enqueue('logs', l.id, 'del', null, l.site));
+    D.features.filter(x => !isSh(x)).forEach(f => enqueue('map_features', f.id, 'del', null, f.site));
+    const bSites = arr(d.sites).filter(x => x && x.id && !x.owner), bOk = x => bSites.some(y => y.id === x.site);
+    const keepCfg = Object.fromEntries(sh.map(x => [x.id, D.cfgs[x.id]]).filter(x => x[1]));
+    D.sites = bSites.map(({ owner, sid, role, ...x }) => x).concat(sh);
+    D.cfgs = { ...(d.cfgs || {}), ...keepCfg };
+    D.plants = d.plants.filter(okP).map(inSite).filter(bOk).concat(D.plants.filter(isSh));
+    D.logs = d.logs.filter(okL).map(inSite).filter(bOk).concat(D.logs.filter(isSh));
+    D.features = arr(d.features).filter(okF).map(inSite).filter(bOk).concat(D.features.filter(isSh));
   } else {
     // Backup di un solo terreno: sostituisce il terreno attuale
+    if (ro()) throw new Error('sola lettura');
     const cur = S.site, mine = x => x.site === cur;
     D.plants.filter(mine).forEach(p => enqueue('plantings', p.id, 'del'));
     D.logs.filter(mine).forEach(l => enqueue('logs', l.id, 'del'));

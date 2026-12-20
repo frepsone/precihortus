@@ -3,7 +3,7 @@
 // - All'avvio, quando torni sull'app e quando torna la rete: invia la coda, poi scarica i dati aggiornati.
 import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_KEY, SUPABASE_URL } from './config.js';
-import { DEF, donePending, enqueueAll, hasAnyData, onChange, pendingCount, pendingEntries, replaceFromServer, resetLocal } from './store.js';
+import { DEF, S, canEdit, donePending, enqueueAll, hasAnyData, onChange, pendingCount, pendingEntries, replaceFromServer, resetLocal, siteRef } from './store.js';
 
 export const enabled = !!(SUPABASE_URL && SUPABASE_KEY);
 const sb = enabled ? createClient(SUPABASE_URL, SUPABASE_KEY) : null;
@@ -32,6 +32,8 @@ export function syncText() {
 // Avviso ben visibile quando ci sono modifiche non ancora salvate online
 export function syncBar() {
   const n = pendingCount();
+  const own = S.sites.find(x => x.id === S.site);
+  if (own?.owner && !canEdit()) return `👁️ Terreno condiviso con te in sola lettura: puoi guardare tutto ma non modificare.`;
   if (!enabled || !n) return '';
   const m = n === 1 ? '1 modifica' : n + ' modifiche';
   if (!user) return `⚠️ ${m} solo su questo dispositivo. <a href="#impostazioni">Accedi</a> per salvarle online.`;
@@ -43,14 +45,16 @@ export const needsUpload = () => !!user && serverEmpty && hasAnyData();
 
 /* ---------- Conversione tra il formato dell'app e le tabelle ---------- */
 // (le colonne "site" e "feat" vengono da supabase/03-terreni.sql)
+// I terreni condivisi con me online stanno nei dati del proprietario: user_id e id del terreno sono i suoi.
+const own = local => { const r = siteRef(local); return { user_id: r.owner || user.id, site: r.sid }; };
 const toRow = {
-  sites: x => ({ user_id: user.id, id: x.id, name: x.name || '', props: x.props || {} }),
-  config: c => ({ user_id: user.id, site: c.site, beds: c.beds, len: c.len, wid: c.wid, y0: c.y0, slope: c.slope ?? null }),
+  sites: x => { const o = own(x.id); return { user_id: o.user_id, id: o.site, name: x.name || '', props: x.props || {} }; },
+  config: c => ({ ...own(c.site), beds: c.beds, len: c.len, wid: c.wid, y0: c.y0, slope: c.slope ?? null }),
   // "n" (piante) solo se c'è: serve la colonna di supabase/05-piante-per-coltura.sql
-  plantings: p => ({ user_id: user.id, site: p.site, id: p.id, bed: +p.bed || 0, crop: p.crop, cv: p.cv || '', date: p.date, ...(p.n ? { n: p.n } : {}) }),
-  map_features: f => ({ user_id: user.id, site: f.site, id: f.id, kind: f.kind, name: f.name || '', geom: f.geom, props: f.props || {} }),
+  plantings: p => ({ ...own(p.site), id: p.id, bed: +p.bed || 0, crop: p.crop, cv: p.cv || '', date: p.date, ...(p.n ? { n: p.n } : {}) }),
+  map_features: f => ({ ...own(f.site), id: f.id, kind: f.kind, name: f.name || '', geom: f.geom, props: f.props || {} }),
   logs: l => ({
-    user_id: user.id, site: l.site, feat: l.feat || null, id: l.id, date: l.date, bed: +l.bed || 0, type: l.t, q: l.q == null || l.q === '' ? null : +l.q, note: l.note || '', ts: l.ts ?? null,
+    ...own(l.site), feat: l.feat || null, id: l.id, date: l.date, bed: +l.bed || 0, type: l.t, q: l.q == null || l.q === '' ? null : +l.q, note: l.note || '', ts: l.ts ?? null,
     // la posizione solo se c'è (servono le colonne di supabase/02-posizione-registro.sql)
     ...(l.lat != null ? { lat: l.lat, lon: l.lon, acc: l.acc ?? null } : {}),
     // coltura e kg venduti solo se ci sono (servono le colonne di supabase/04-produzione.sql)
@@ -85,34 +89,62 @@ async function flush() {
   for (const table of ['sites', 'config', 'plantings', 'logs', 'map_features']) {
     const mine = entries.filter(e => e.table === table);
     const ups = mine.filter(e => e.op === 'up'), dels = mine.filter(e => e.op === 'del');
-    for (let i = 0; i < ups.length; i += 500) {
-      const part = ups.slice(i, i + 500);
-      const { error } = await sb.from(table).upsert(part.map(e => toRow[table](e.item)), { onConflict: 'user_id,' + key[table] });
-      if (error) throw error;
-      part.forEach(e => donePending(e.key, e.seq));
-    }
-    for (let i = 0; i < dels.length; i += 200) {
-      const part = dels.slice(i, i + 200);
-      const { error } = await sb.from(table).delete().in(key[table], part.map(e => e.id));
-      if (error) throw error;
-      part.forEach(e => donePending(e.key, e.seq));
+    // a gruppi per proprietario: i miei dati e quelli di ogni terreno condiviso con me
+    const owners = [...new Set(mine.map(e => e.o || null))];
+    for (const o of owners) {
+      const gu = ups.filter(e => (e.o || null) === o), gd = dels.filter(e => (e.o || null) === o);
+      try {
+        for (let i = 0; i < gu.length; i += 500) {
+          const part = gu.slice(i, i + 500);
+          const { error } = await sb.from(table).upsert(part.map(e => toRow[table](e.item)), { onConflict: 'user_id,' + key[table] });
+          if (error) throw error;
+          part.forEach(e => donePending(e.key, e.seq));
+        }
+        for (let i = 0; i < gd.length; i += 200) {
+          const part = gd.slice(i, i + 200);
+          // cancello solo nei dati di quel proprietario (gli id dei terreni non sono unici tra utenti)
+          const ids = part.map(e => (table === 'sites' || table === 'config') ? (e.s || e.id) : e.id);
+          const { error } = await sb.from(table).delete().eq('user_id', o || user.id).in(key[table], ids);
+          if (error) throw error;
+          part.forEach(e => donePending(e.key, e.seq));
+        }
+      } catch (e) {
+        // terreno condiviso in cui non posso più scrivere (ruolo cambiato o tolto): scarto le modifiche
+        if (o && (e.code === '42501' || /row-level security/i.test(e.message || ''))) {
+          gu.concat(gd).forEach(x => donePending(x.key, x.seq));
+          dropped = true;
+        } else throw e;
+      }
     }
   }
 }
 
+let dropped = false; // modifiche scartate perché il terreno è ora in sola lettura
+
 /* ---------- Scaricamento dei dati ---------- */
+// Chi partecipa ai terreni (tabella di supabase/06-condivisione.sql; se manca, niente condivisione)
+async function fetchMembers() {
+  const { data, error } = await sb.from('site_members').select('owner,site,email,role');
+  return error ? [] : data;
+}
 async function pull() {
-  const [sites, cfgRows, plantings, logs, features] = await Promise.all(['sites', 'config', 'plantings', 'logs', 'map_features'].map(fetchAll));
-  serverEmpty = !sites.length && !cfgRows.length && !plantings.length && !logs.length && !features.length;
-  if (serverEmpty) return; // niente online: tengo i dati del dispositivo
+  const [sites, cfgRows, plantings, logs, features, mem] = await Promise.all([...['sites', 'config', 'plantings', 'logs', 'map_features'].map(fetchAll), fetchMembers()]);
+  // id sul dispositivo: i miei terreni tengono il loro id, quelli condivisi diventano "proprietario/id"
+  const me = user.id, mail = (user.email || '').toLowerCase();
+  const loc = (uid, site) => uid === me ? site : uid + '/' + site;
+  // "vuoto" = online non c'è ancora niente di MIO (i terreni condivisi con me non contano)
+  serverEmpty = ![sites, cfgRows, plantings, logs, features].some(t => t.some(x => x.user_id === me));
+  if (serverEmpty && hasAnyData()) return; // niente di mio online: tengo i dati del dispositivo finché non li carichi
   const cfgs = {};
-  for (const c of cfgRows) cfgs[c.site] = { ...DEF, beds: c.beds, len: Number(c.len), wid: Number(c.wid), y0: c.y0, slope: c.slope == null ? null : Number(c.slope) };
+  for (const c of cfgRows) cfgs[loc(c.user_id, c.site)] = { ...DEF, beds: c.beds, len: Number(c.len), wid: Number(c.wid), y0: c.y0, slope: c.slope == null ? null : Number(c.slope) };
   replaceFromServer({
-    sites: sites.map(x => ({ id: x.id, name: x.name, props: x.props || {} })).sort((a, b) => a.id.localeCompare(b.id)),
+    sites: sites.map(x => x.user_id === me ? { id: x.id, name: x.name, props: x.props || {} }
+      : { id: loc(x.user_id, x.id), name: x.name, props: x.props || {}, owner: x.user_id, sid: x.id, role: mem.find(m => m.owner === x.user_id && m.site === x.id && m.email === mail)?.role || 'viewer' })
+      .sort((a, b) => !!a.owner - !!b.owner || a.id.localeCompare(b.id)),
     cfgs,
-    plants: plantings.map(fromPlanting),
-    logs: logs.map(fromLog),
-    features: features.map(fromFeature),
+    plants: plantings.map(r => ({ ...fromPlanting(r), site: loc(r.user_id, r.site) })),
+    logs: logs.map(r => ({ ...fromLog(r), site: loc(r.user_id, r.site) })),
+    features: features.map(r => ({ ...fromFeature(r), site: loc(r.user_id, r.site) })),
   });
 }
 
@@ -123,14 +155,45 @@ export async function syncNow() {
   if (!navigator.onLine) { notify(); return; }
   busy = true; lastError = ''; notify();
   try {
+    dropped = false;
     await flush();
     await pull();
+    if (dropped) lastError = 'alcune modifiche a un terreno condiviso sono state scartate: ora sei in sola lettura';
   } catch (e) {
     lastError = e?.message || 'errore di rete';
     console.error('Sincronizzazione', e);
   }
   busy = false; notify();
   if (again) { again = false; syncNow(); }
+}
+
+/* ---------- Condivisione dei terreni ---------- */
+// Errori in parole semplici
+function shareErr(e) {
+  if (e.code === '23503') return new Error('il terreno non è ancora online: aspetta "Sincronizzato" e riprova');
+  if (e.code === '42P01' || e.code === 'PGRST205' || /site_members/.test(e.message || '')) return new Error('manca la tabella della condivisione: esegui supabase/06-condivisione.sql in Supabase');
+  if (e.code === '42501' || /row-level security/i.test(e.message || '')) return new Error('non hai il permesso di farlo');
+  return e;
+}
+const key = local => { const r = siteRef(local); return { owner: r.owner || user.id, site: r.sid }; };
+export async function members(local) {
+  const k = key(local);
+  const { data, error } = await sb.from('site_members').select('email,role').eq('owner', k.owner).eq('site', k.site).order('email');
+  if (error) throw shareErr(error);
+  return data;
+}
+export async function invite(local, email, role) {
+  const { error } = await sb.from('site_members').upsert({ ...key(local), email: email.trim().toLowerCase(), role }, { onConflict: 'owner,site,email' });
+  if (error) throw shareErr(error);
+}
+export async function removeMember(local, email) {
+  const { error } = await sb.from('site_members').delete().match({ ...key(local), email });
+  if (error) throw shareErr(error);
+}
+// Esco da un terreno condiviso con me
+export async function leaveSite(local) {
+  await removeMember(local, (user.email || '').toLowerCase());
+  await syncNow();
 }
 
 /* ---------- Account ---------- */

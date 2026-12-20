@@ -7,7 +7,7 @@ import '@fontsource/barlow-condensed/latin-600.css';
 import '@fontsource/barlow-condensed/latin-700.css';
 import './style.css';
 import { initPwa } from './pwa.js';
-import { loadStore, onRender, onSaveError } from './store.js';
+import { loadStore, onReadOnly, onRender, onSaveError } from './store.js';
 import { $, status } from './util.js';
 import { initCampo, renderCampo } from './views/campo.js';
 import { renderRot } from './views/rotazione.js';
@@ -54,11 +54,12 @@ addEventListener('hashchange', route);
 
 // Catalogo del terreno (specie e cultivar modificate da te): se è cambiato rifaccio gli elenchi delle specie
 function renderAll() { if (applyCatalog()) { fillCrops(); fillCropSel(); } renderScheda(); opts(); renderCampo(); renderRot(); renderPlants(); renderCal(); renderLog(); fillCfg(); preview(); renderAccount(); renderProduzione(); renderRese(); renderConcimazione(); renderCatalogo(); renderMeteo(); mapMod?.renderMappa(); }
-onRender(renderAll);
+onRender(() => { renderAll(); showBar(); });
 
 // Prima carico i dati dal dispositivo, poi disegno tutto
 await loadStore();
 applyCatalog();
+onReadOnly(() => status('Questo terreno è condiviso con te in sola lettura: non puoi modificarlo.'));
 onSaveError(() => status('Attenzione: salvataggio sul dispositivo non riuscito (memoria piena?). Copia un backup da Impostazioni.'));
 
 initCampo();
@@ -74,14 +75,18 @@ initImpostazioni();
 const err = linkError();
 if (err) { location.hash = 'impostazioni'; $('#accMsg').textContent = err; }
 
+// Striscia di avviso in alto (modifiche non sincronizzate, terreno in sola lettura)
+function showBar() {
+  const b = syncBar();
+  $('#syncBar').hidden = !b;
+  if (b) $('#syncBar').innerHTML = b;
+}
 route();
 renderAll();
 onSyncState(() => {
   status(syncText());
   renderAccount();
-  const b = syncBar();
-  $('#syncBar').hidden = !b;
-  if (b) $('#syncBar').innerHTML = b;
+  showBar();
 });
 initSync();
 initPwa();

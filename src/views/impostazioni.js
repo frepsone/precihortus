@@ -1,9 +1,9 @@
 // Schermata "Impostazioni": account, dimensioni del campo e backup (copia / ripristina).
-import { S, addSite, backup, importData, pendingCount, removeSite, saveSite, setCfg, setSite, siteName } from '../store.js';
+import { S, addSite, backup, canEdit, importData, myRole, pendingCount, removeSite, saveSite, setCfg, setSite, siteName } from '../store.js';
 import { slopeFactor } from '../logic/dtm.js';
 import { $, esc, num, status } from '../util.js';
 import { bedArea } from '../logic/rotazione.js';
-import { enabled, getUser, needsUpload, sendLink, signOut, syncNow, uploadLocal, verifyCode } from '../sync.js';
+import { enabled, getUser, invite, leaveSite, members, needsUpload, removeMember, sendLink, signOut, syncNow, uploadLocal, verifyCode } from '../sync.js';
 
 export function fillCfg() {
   $('#cBeds').value = S.cfg.beds; $('#cLen').value = S.cfg.len; $('#cWid').value = S.cfg.wid; $('#cY0').value = S.cfg.y0;
@@ -16,14 +16,45 @@ export function fillCfg() {
 }
 
 // Menu in alto ed elenco dei terreni in Impostazioni
+export const ROLES = { owner: 'proprietario', admin: 'amministratore', editor: 'collaboratore', viewer: 'lettore' };
+const ROLE_HELP = { admin: 'modifica tutto e invita altre persone', editor: 'modifica piano, registro e mappa', viewer: 'vede tutto, non modifica' };
+let shareOpen = null; // terreno con il riquadro "Condividi" aperto
+
 function renderSites() {
-  $('#siteSel').innerHTML = S.sites.map(x => `<option value="${esc(x.id)}"${x.id === S.site ? ' selected' : ''}>${esc(x.name || 'Senza nome')}</option>`).join('')
+  $('#siteSel').innerHTML = S.sites.map(x => `<option value="${esc(x.id)}"${x.id === S.site ? ' selected' : ''}>${esc(x.name || 'Senza nome')}${x.owner ? ' 👥' : ''}</option>`).join('')
     + '<option value="+">＋ Nuovo terreno…</option>';
-  $('#sitesList').innerHTML = S.sites.map(x => `<div class="siterow" data-site="${esc(x.id)}">
-    <input value="${esc(x.name)}" aria-label="Nome del terreno" maxlength="60">
-    <button type="button" data-act="ren">Rinomina</button>
+  if (document.activeElement?.closest?.('.share')) return; // non cancello quello che stai scrivendo
+  $('#sitesList').innerHTML = S.sites.map(x => {
+    const role = myRole(x.id), mng = role === 'owner' || role === 'admin';
+    return `<div class="siterow" data-site="${esc(x.id)}">
+    <input value="${esc(x.name)}" aria-label="Nome del terreno" maxlength="60"${canEdit(x.id) ? '' : ' readonly'}>
+    ${canEdit(x.id) ? '<button type="button" data-act="ren">Rinomina</button>' : ''}
     ${x.id === S.site ? '<span class="muted">(scelto)</span>' : '<button type="button" data-act="go">Apri</button>'}
-    ${S.sites.length > 1 ? '<button type="button" data-act="del">Elimina</button>' : ''}</div>`).join('');
+    ${mng && enabled ? `<button type="button" data-act="share">${shareOpen === x.id ? 'Chiudi' : 'Condividi'}</button>` : ''}
+    ${x.owner ? '<button type="button" data-act="leave">Esci</button>' : S.sites.filter(y => !y.owner).length > 1 ? '<button type="button" data-act="del">Elimina</button>' : ''}
+    ${x.owner ? `<span class="muted" style="flex-basis:100%">Condiviso con te · sei <b>${ROLES[role]}</b> (${ROLE_HELP[role]})</span>` : ''}
+    ${shareOpen === x.id ? `<div class="share" style="flex-basis:100%"></div>` : ''}</div>`;
+  }).join('');
+  if (shareOpen) loadShare(shareOpen);
+}
+
+// Riquadro "Condividi": chi partecipa al terreno e invito di un collega
+async function loadShare(id) {
+  const box = $(`#sitesList [data-site="${CSS.escape(id)}"] .share`); if (!box) return;
+  if (!getUser()) { box.innerHTML = '<p class="muted">Per condividere un terreno devi prima accedere (riquadro Account qui sotto).</p>'; return; }
+  box.innerHTML = '<p class="muted">Carico chi partecipa…</p>';
+  let list;
+  try { list = await members(id); } catch (e) { box.innerHTML = `<p class="warn">Non riesco a leggere chi partecipa: ${esc(e.message)}</p>`; return; }
+  const opt = r => Object.entries(ROLE_HELP).map(([k, h]) => `<option value="${k}"${k === r ? ' selected' : ''}>${ROLES[k]} – ${h}</option>`).join('');
+  box.innerHTML = `<p style="margin:8px 0 4px"><b>Persone che vedono questo terreno</b></p>
+    <p class="muted" style="margin:0 0 6px">${myRole(id) === 'owner' ? 'Tu sei il proprietario: puoi fare tutto, anche eliminarlo.' : 'Il proprietario può fare tutto.'}</p>
+    ${list.length ? list.map(m => `<div class="row" data-mail="${esc(m.email)}" style="align-items:flex-end;margin:4px 0"><div style="flex:2 1 180px"><label>${esc(m.email)}</label><select data-act="role">${opt(m.role)}</select></div><div style="flex:0 0 auto"><button type="button" data-act="rm">Togli</button></div></div>`).join('') : '<p class="muted">Ancora nessuno.</p>'}
+    <form class="row shareNew" style="margin-top:8px;align-items:flex-end">
+      <div style="flex:2 1 180px"><label>Email del collega</label><input type="email" name="email" required placeholder="nome@esempio.it" autocomplete="off"></div>
+      <div style="flex:2 1 180px"><label>Ruolo</label><select name="role">${opt('editor')}</select></div>
+      <div style="flex:0 0 auto"><button class="pri" type="submit">Invita</button></div>
+    </form>
+    <p class="muted" style="font-size:13px">Il collega apre l'app, accede con questa email (link o codice come te) e trova il terreno nel menu in alto con 👥. Non riceve nessuna email da qui: avvisalo tu.</p>`;
 }
 
 // Riquadro "Account": modulo di accesso oppure utente collegato
@@ -64,10 +95,39 @@ export function initImpostazioni() {
     $('#snName').value = '';
     status('Terreno aggiunto: ' + name + '. Ora è quello scelto: disegnalo sulla Mappa.');
   });
-  $('#sitesList').addEventListener('click', e => {
+  // Condivisione: invito, cambio ruolo, tolgo
+  $('#sitesList').addEventListener('submit', async e => {
+    if (!e.target.classList.contains('shareNew')) return;
+    e.preventDefault();
+    const id = e.target.closest('[data-site]').dataset.site, f = e.target.elements;
+    const mail = f.email.value.trim().toLowerCase();
+    if (mail === (getUser()?.email || '').toLowerCase()) { status('Questa è la tua email'); return; }
+    try { await invite(id, mail, f.role.value); status(`${mail} ora partecipa a "${siteName(id)}"`); document.activeElement.blur(); loadShare(id); }
+    catch (err) { status('Invito non riuscito: ' + err.message); }
+  });
+  $('#sitesList').addEventListener('change', async e => {
+    if (e.target.dataset.act !== 'role') return;
+    const id = e.target.closest('[data-site]').dataset.site, mail = e.target.closest('[data-mail]').dataset.mail;
+    try { await invite(id, mail, e.target.value); status(`Ruolo di ${mail}: ${ROLES[e.target.value]}`); }
+    catch (err) { status('Non riuscito: ' + err.message); loadShare(id); }
+  });
+  $('#sitesList').addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.act === 'rm') {
+      const id = b.closest('[data-site]').dataset.site, mail = b.closest('[data-mail]').dataset.mail;
+      if (!confirm(`Togliere ${mail} dal terreno "${siteName(id)}"?`)) return;
+      try { await removeMember(id, mail); status(mail + ' non vede più il terreno'); loadShare(id); }
+      catch (err) { status('Non riuscito: ' + err.message); }
+      return;
+    }
     const row = b.closest('[data-site]'), id = row.dataset.site, site = S.sites.find(x => x.id === id);
     if (b.dataset.act === 'go') setSite(id);
+    if (b.dataset.act === 'share') { shareOpen = shareOpen === id ? null : id; renderSites(); }
+    if (b.dataset.act === 'leave') {
+      if (!confirm(`Uscire dal terreno "${site.name}"? Non lo vedrai più finché il proprietario non ti invita di nuovo.`)) return;
+      try { await leaveSite(id); removeSite(id); status('Sei uscito dal terreno'); }
+      catch (err) { status('Non riuscito: ' + err.message); }
+    }
     if (b.dataset.act === 'ren') { saveSite({ ...site, name: row.querySelector('input').value.trim() }); status('Nome salvato'); }
     if (b.dataset.act === 'del') {
       if (!confirm(`Eliminare il terreno "${site.name}" con la sua mappa, il suo piano e il suo registro? Non si può annullare (fai prima un backup).`)) return;
