@@ -120,3 +120,4 @@ tr.tap{cursor:pointer}tr.tap:hover{background:color-mix(in srgb,var(--line) 40%,
 .mbars{display:grid;gap:2px;margin-top:3px}.mb{display:block;height:6px;border-radius:0 3px 3px 0}.mb.p{background:var(--c)}.mb.r{background:var(--ink);opacity:.45}
 details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 .mtab td,.mtab th{padding:6px 4px;font-size:14px}.mtab td:nth-child(n+2),.mtab th:nth-child(n+2){text-align:end}.mtab .mbars{justify-items:end}.mtab .mb{border-radius:3px 0 0 3px}
+.stack tr.det td{padding-inline-start:0!important}.stack tr.det td::before{display:none}tr.det>td{padding:0 4px}

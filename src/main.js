@@ -15,6 +15,7 @@ import { initColture, opts, preview, renderPlants, renderScheda } from './views/
 import { renderCal } from './views/calendario.js';
 import { initProduzione, renderProduzione } from './views/produzione.js';
 import { initRese, renderRese } from './views/rese.js';
+import { initConcimazione, renderConcimazione } from './views/concimazione.js';
 import { initRegistro, renderLog } from './views/registro.js';
 import { fillCfg, initImpostazioni, renderAccount } from './views/impostazioni.js';
 import { initSync, linkError, onSyncState, syncBar, syncText } from './sync.js';
@@ -29,7 +30,7 @@ new MutationObserver(() => {
 }).observe(document, { childList: true, subtree: true });
 
 // Navigazione tra le schede con l'indirizzo (#campo, #colture, …)
-const VIEWS = ['campo', 'mappa', 'colture', 'calendario', 'registro', 'produzione', 'impostazioni'];
+const VIEWS = ['campo', 'mappa', 'colture', 'calendario', 'registro', 'produzione', 'concimazione', 'impostazioni'];
 // La mappa (Leaflet) è pesante: la carico solo la prima volta che serve.
 let mapMod = null, current = null;
 function route() {
@@ -46,7 +47,7 @@ function route() {
 }
 addEventListener('hashchange', route);
 
-function renderAll() { renderScheda(); opts(); renderCampo(); renderRot(); renderPlants(); renderCal(); renderLog(); fillCfg(); preview(); renderAccount(); renderProduzione(); renderRese(); mapMod?.renderMappa(); }
+function renderAll() { renderScheda(); opts(); renderCampo(); renderRot(); renderPlants(); renderCal(); renderLog(); fillCfg(); preview(); renderAccount(); renderProduzione(); renderRese(); renderConcimazione(); mapMod?.renderMappa(); }
 onRender(renderAll);
 
 // Prima carico i dati dal dispositivo, poi disegno tutto
@@ -57,6 +58,7 @@ initCampo();
 initColture();
 initProduzione();
 initRese();
+initConcimazione();
 initRegistro();
 initImpostazioni();
 // Se il link di accesso nell'email era scaduto, lo dico e apro Impostazioni

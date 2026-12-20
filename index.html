@@ -20,7 +20,7 @@
     <h1>PreciHortus</h1>
     <div class="sitebar"><label for="siteSel">Terreno</label><select id="siteSel"></select></div>
     <nav id="nav">
-      <a href="#campo">Campo</a><a href="#mappa">Mappa</a><a href="#colture">Colture</a><a href="#calendario">Calendario</a><a href="#registro">Registro</a><a href="#produzione">Produzione</a><a href="#impostazioni">Impostazioni</a>
+      <a href="#campo">Campo</a><a href="#mappa">Mappa</a><a href="#colture">Colture</a><a href="#calendario">Calendario</a><a href="#registro">Registro</a><a href="#produzione">Produzione</a><a href="#concimazione">Concimazione</a><a href="#impostazioni">Impostazioni</a>
     </nav>
   </div>
 </header>
@@ -269,6 +269,42 @@
       <div style="flex:0 0 auto"><button type="button" id="prReset">Tutte</button></div>
     </div>
     <div id="prOut"></div>
+  </div>
+</section>
+
+<section id="concimazione">
+  <div class="card">
+    <h2 style="font-size:28px">Analisi del terreno</h2>
+    <p class="muted" style="margin:4px 0 8px">Copia i valori dal referto del laboratorio (campione 0–30 cm). Servono per sapere se fosforo, potassio e sostanza organica sono scarsi, normali o elevati. L'analisi vale 5 anni.</p>
+    <form id="soilForm" class="row" autocomplete="off">
+      <div><label for="soDate">Data dell'analisi</label><input type="date" id="soDate" data-k="date"></div>
+      <div><label for="soLab">Laboratorio / note</label><input id="soLab" data-k="lab"></div>
+      <div><label for="soTex">Tessitura (classe USDA)</label><select id="soTex" data-k="tex"></select></div>
+      <div><label for="soSo">Sostanza organica (%)</label><input type="number" step="0.01" min="0" inputmode="decimal" id="soSo" data-k="so"></div>
+      <div><label for="soP">Fosforo assimilabile (Olsen, ppm)</label><input type="number" step="0.1" min="0" inputmode="decimal" id="soP" data-k="p"></div>
+      <div><label for="soPU">espresso come</label><select id="soPU" data-k="pU"><option value="P">P</option><option value="P2O5">P₂O₅</option></select></div>
+      <div><label for="soK">Potassio scambiabile (ppm)</label><input type="number" step="1" min="0" inputmode="decimal" id="soK" data-k="k"></div>
+      <div><label for="soKU">espresso come</label><select id="soKU" data-k="kU"><option value="K">K</option><option value="K2O">K₂O</option></select></div>
+      <div><label for="soMgk">Rapporto Mg/K (facoltativo)</label><input type="number" step="0.1" min="0" inputmode="decimal" id="soMgk" data-k="mgk"></div>
+      <div><label for="soPh">pH in acqua</label><input type="number" step="0.1" min="0" max="14" inputmode="decimal" id="soPh" data-k="ph"></div>
+      <div><label for="soN">Azoto totale (g/kg = ‰)</label><input type="number" step="0.01" min="0" inputmode="decimal" id="soN" data-k="ntot"></div>
+      <div><label for="soCsc">CSC (meq/100 g)</label><input type="number" step="0.1" min="0" inputmode="decimal" id="soCsc" data-k="csc"></div>
+      <div><label for="soCt">Calcare totale (g/kg)</label><input type="number" step="1" min="0" inputmode="decimal" id="soCt" data-k="calTot"></div>
+      <div><label for="soCa">Calcare attivo (g/kg)</label><input type="number" step="1" min="0" inputmode="decimal" id="soCa" data-k="cal"></div>
+      <div style="flex-basis:100%"><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="soRain" data-k="rain" style="width:auto;min-height:0"> Inverno molto piovoso (più di 300 mm dal 1° ottobre al 28 febbraio)</label></div>
+      <div style="flex-basis:100%"><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="soCmp" data-k="compact" style="width:auto;min-height:0"> Terreno poco aerato o compatto</label></div>
+    </form>
+    <div id="soilOut"></div>
+  </div>
+  <div class="card">
+    <h2 style="font-size:28px">Piano di concimazione</h2>
+    <p class="muted" style="margin:4px 0 8px">Dosi di azoto (N), fosforo (P₂O₅) e potassio (K₂O) per ogni coltura del piano, con il metodo della <b>scheda a dose standard</b> dei disciplinari di produzione integrata dell'Emilia-Romagna 2026. Tocca una riga per vedere e cambiare le voci che aumentano o riducono la dose.</p>
+    <div class="row">
+      <div><label for="cnYear">Anno</label><select id="cnYear"></select></div>
+      <div><label for="cnProdN">Il tuo concime: nome</label><input id="cnProdN" placeholder="es. stallatico pellettato"></div>
+      <div><label for="cnProd">Titolo N-P₂O₅-K₂O (%)</label><input id="cnProd" placeholder="es. 3-3-3" inputmode="decimal"></div>
+    </div>
+    <div id="cnOut"></div>
   </div>
 </section>
 
