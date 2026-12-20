@@ -60,16 +60,21 @@ function fillCv() {
   $('#pCv').innerHTML = '<option value="">Non specificata</option>' + cvOptions($('#pCrop').value, esc);
 }
 
+// La scheda mostra la coltura (e la cultivar) dell'ultimo modulo toccato:
+// "Aggiungi una coltura" (p) oppure "Pianifica da una produzione" (q).
+let from = 'p';
+export function schedaFrom(f) { from = f; renderScheda(); }
 export function renderScheda() {
-  const c = C[$('#pCrop').value]; if (!c) return;
+  const pick = from === 'q' && $('#qCrop')?.value ? { crop: $('#qCrop').value, cv: $('#qCv').value } : { crop: $('#pCrop').value, cv: $('#pCv').value };
+  const c = C[pick.crop]; if (!c) return;
   const fc = FAM[c.f][1], pl = c.file * Math.floor(S.cfg.len * 100 / c.dist), dens = pl / bedArea();
   const sp = [[FAM[c.f][0], 'gruppo di rotazione'], [BOT[c.n] || FAM[c.f][0], 'famiglia botanica'], [c.m === 'T' ? 'Trapianto' : 'Semina diretta', 'metodo'], [c.m === 'T' && c.v ? c.v + ' gg' : '—', 'in vivaio'], [c.g + ' gg', 'ciclo medio alla raccolta'], [c.w + ' gg', 'durata della raccolta'], [c.file + ' × ' + c.dist + ' cm', 'file per aiuola × distanza'], [num(pl) + ' · ' + num(dens, 1) + '/m²', 'piante per aiuola · densità']];
-  const list = [...(CV[c.n] || [])].sort((a, b) => (a[2] ?? 99) - (b[2] ?? 99) || (a[4] ?? c.g) - (b[4] ?? c.g));
+  const list = [...(CV[c.n] || [])].sort((a, b) => (b[0] === pick.cv) - (a[0] === pick.cv) || (a[2] ?? 99) - (b[2] ?? 99) || (a[4] ?? c.g) - (b[4] ?? c.g));
   const mo = `<div class="tlr"><span></span><div class="mo">${MN.map(m => `<span>${m[0].toUpperCase()}</span>`).join('')}</div></div>`;
   const rows = list.map(v => {
     const w = cvWin(c, v);
     const cyc = hasCyc(v) ? `ciclo ${v[4]}${v[5] !== v[4] ? '–' + v[5] : ''} gg` : `ciclo medio specie ${c.g} gg`;
-    return `<div class="gr"><div><b>${esc(v[0])}</b><em>${esc(v[1])}</em><span class="muted">${v[2] != null ? esc(mtxt(v[2]) + ' → ' + mtxt(v[3])) : 'periodo non indicato'} · ${cyc}</span></div>
+    return `<div class="gr${v[0] === pick.cv ? ' cvsel' : ''}"><div><b>${esc(v[0])}</b>${v[0] === pick.cv ? ' <span class="muted">· scelta</span>' : ''}<em>${esc(v[1])}</em><span class="muted">${v[2] != null ? esc(mtxt(v[2]) + ' → ' + mtxt(v[3])) : 'periodo non indicato'} · ${cyc}</span></div>
     <div>${w ? `<div class="tlr"><span>Trapianto</span><div class="tl">${bar(w.a, w.b, fc, 1)}</div></div><div class="tlr"><span>Raccolta</span><div class="tl">${bar(w.ha, w.hb, fc, .45)}</div></div>` : '<span class="muted">Nessun periodo nel catalogo: chiedi al rivenditore.</span>'}</div></div>`;
   }).join('');
   $('#scheda').innerHTML = `<h2 style="font-size:28px">Scheda: ${esc(c.n)}</h2><p style="margin:6px 0">${esc(PER[c.n] || '')}</p>
@@ -125,7 +130,8 @@ export function initColture() {
   fillCrops();
   fillCv();
   if (!$('#pDate').value) $('#pDate').value = today();
-  $('#pCrop').addEventListener('input', () => { fillCv(); renderScheda(); });
+  $('#pCrop').addEventListener('input', () => { fillCv(); schedaFrom('p'); });
+  $('#pCv').addEventListener('input', () => schedaFrom('p'));
   ['#pBed', '#pDate'].forEach(s => $(s).addEventListener('input', fillCrops));
   ['#pBed', '#pCrop', '#pCv', '#pDate'].forEach(s => $(s).addEventListener('input', preview));
   $('#pForm').addEventListener('submit', e => {

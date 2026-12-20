@@ -6,6 +6,7 @@ import { $, esc, num, status, uid } from '../util.js';
 import { add, nice, today } from '../logic/date.js';
 import { assignBeds, plan, refYield, zoneOf } from '../logic/produzione.js';
 import { REF_SRC } from '../data/rese.js';
+import { schedaFrom } from './colture.js';
 
 let last = null;
 const key = () => $('#qCrop').value + '|' + $('#qCv').value;
@@ -113,8 +114,8 @@ export function initProduzione() {
   $('#qZone').value = zoneOf();
   fillCv(); fillInterval(); loadYield();
   $('#qZone').addEventListener('input', () => { const s = site(); if (s) saveSite({ ...s, props: { ...s.props, zone: $('#qZone').value } }); loadYield(); render(); });
-  $('#qCrop').addEventListener('input', () => { fillCv(); fillInterval(); loadYield(); render(); });
-  $('#qCv').addEventListener('input', () => { fillInterval(); loadYield(); render(); });
+  $('#qCrop').addEventListener('input', () => { fillCv(); fillInterval(); loadYield(); render(); schedaFrom('q'); });
+  $('#qCv').addEventListener('input', () => { fillInterval(); loadYield(); render(); schedaFrom('q'); });
   $('#qForm').addEventListener('input', e => { if (!['qCrop', 'qCv', 'qZone'].includes(e.target.id)) render(); });
   $('#qForm').addEventListener('submit', e => e.preventDefault());
   render();
