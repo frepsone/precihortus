@@ -96,4 +96,4 @@ export const ntotClass = v => !(v > 0) ? '' : v < 0.5 ? 'molto bassa' : v <= 1.0
 export const calAttClass = v => !(v >= 0) || v === '' ? '' : v < 5 ? 'assente' : v <= 100 ? 'basso o moderato' : 'alto';
 
 // Voci della scheda che l'app spunta da sola (le altre le scegli tu)
-export const AUTO = { yl: 'resa attesa', yh: 'resa attesa', soH: 'analisi', soL: 'analisi', cal: 'analisi', cic: 'piano', leg: 'piano', pre: 'data', pio: 'terreno', cmp: 'terreno' };
+export const AUTO = { yl: 'resa attesa', yh: 'resa attesa', soH: 'analisi', soL: 'analisi', cal: 'analisi', cic: 'piano', leg: 'piano', pre: 'data', pio: 'pioggia invernale dai dati meteo o dalla tua spunta', cmp: 'terreno' };

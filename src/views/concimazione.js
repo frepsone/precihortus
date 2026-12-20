@@ -5,6 +5,7 @@ import { doseOf, fertOf, product, soilClasses, soilOf } from '../logic/concimazi
 import { S, saveSite } from '../store.js';
 import { $, esc, num } from '../util.js';
 import { nice, today } from '../logic/date.js';
+import { METEO_SRC, winterBefore, winterRain } from '../logic/meteo.js';
 
 const site = () => S.sites.find(x => x.id === S.site);
 const setProps = props => { const s = site(); if (s) saveSite({ ...s, props: { ...s.props, ...props } }); };
@@ -48,6 +49,13 @@ function fillYears() {
   if (!ys.includes(year)) ys.push(year);
   $('#cnYear').innerHTML = ys.sort().map(y => `<option>${y}</option>`).join('');
   $('#cnYear').value = year;
+}
+
+// Pioggia degli inverni che precedono le colture dell'anno (dai dati meteo)
+function rainNote(list) {
+  const ys = [...new Set(list.map(p => winterBefore(p.date)))].sort();
+  const t = ys.map(y => { const r = winterRain(y); return r == null ? null : `inverno ${y - 1}-${String(y).slice(2)}: ${num(r)} mm${r > 300 ? ' (oltre 300: +azoto per dilavamento)' : ''}`; }).filter(Boolean);
+  return t.length ? `<p class="muted" style="font-size:13px;margin:4px 0">Pioggia dal 1° ottobre al 28 febbraio · ${t.join(' · ')}. ${esc(METEO_SRC)}.</p>` : '';
 }
 
 const kgs = v => v < 1 ? num(v * 1000) + ' g' : num(v, 1) + ' kg';
@@ -94,7 +102,7 @@ function renderPlan() {
     <div class="fig"><b>${kgs(tK)}</b><span>potassio (K₂O)</span></div>
     ${prodDef ? `<div class="fig"><b>${kgs(tProd)}</b><span>${esc(prodDef.name || 'concime')} per coprire l'azoto</span></div>` : ''}
   </div>
-  <div class="scroll"><table class="stack" id="cnTab"><thead><tr><th>Aiuola</th><th>Coltura</th><th>In campo</th><th>kg/ha N · P₂O₅ · K₂O</th><th>Per la coltura N · P₂O₅ · K₂O</th><th>Concime</th></tr></thead><tbody>${rows}</tbody></table></div>
+  ${rainNote(list)}<div class="scroll"><table class="stack" id="cnTab"><thead><tr><th>Aiuola</th><th>Coltura</th><th>In campo</th><th>kg/ha N · P₂O₅ · K₂O</th><th>Per la coltura N · P₂O₅ · K₂O</th><th>Concime</th></tr></thead><tbody>${rows}</tbody></table></div>
   <p class="muted" style="font-size:13px">${est ? `${est} colture con dose stimata da una specie simile (la Regione non ha la scheda). ` : ''}Le dosi sono il massimo ammesso dalla scheda: non vanno superate, e se il terreno è già ricco si può dare meno. Conta anche l'azoto di letame, compost o sovesci che hai già dato. ${!soilOf().tex ? '<b>Manca l\'analisi del terreno: P e K sono calcolati come per un terreno normale.</b> ' : ''}Fonte: ${esc(FERT_SRC)}</p>`;
 }
 

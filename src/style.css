@@ -121,3 +121,4 @@ tr.tap{cursor:pointer}tr.tap:hover{background:color-mix(in srgb,var(--line) 40%,
 details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 .mtab td,.mtab th{padding:6px 4px;font-size:14px}.mtab td:nth-child(n+2),.mtab th:nth-child(n+2){text-align:end}.mtab .mbars{justify-items:end}.mtab .mb{border-radius:3px 0 0 3px}
 .stack tr.det td{padding-inline-start:0!important}.stack tr.det td::before{display:none}tr.det>td{padding:0 4px}
+.mtw{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:8px 0}.mtd{display:flex;flex-direction:column;align-items:center;font-size:13px;background:var(--bg);border-radius:8px;padding:6px 2px;text-align:center}.mtd b{font-size:13px}.mtd span{color:var(--mut);white-space:nowrap}

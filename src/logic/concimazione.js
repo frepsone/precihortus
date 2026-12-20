@@ -17,6 +17,7 @@ import { DOSI, calAttClass, kClass, pClass, soClass } from '../data/concimazione
 import { S } from '../store.js';
 import { tl } from './calendario.js';
 import { CORRIDOR, expectedYield, plantsPerBed, shareOf } from './produzione.js';
+import { winterBefore, winterRain } from './meteo.js';
 
 const site = () => S.sites.find(x => x.id === S.site) || { props: {} };
 export const soilOf = () => site().props?.soil || {};
@@ -63,7 +64,8 @@ export function autoKeys(p, d = DOSI[p.crop], cls = soilClasses()) {
   if (cls.so === 'scarsa') on.add('soL');
   if (cls.so === 'elevata') on.add('soH');
   if (cls.cal) on.add('cal');
-  if (s.rain) on.add('pio');
+  // inverno piovoso: spunta tua nell'analisi, oppure più di 300 mm dal 1° ottobre al 28 febbraio nei dati meteo
+  if (s.rain || winterRain(winterBefore(p.date)) > 300) on.add('pio');
   if (s.compact) on.add('cmp');
   for (const [k, , t] of all) if (k === 'pre' && early(t, p.date)) on.add('pre');
   // stessa aiuola: cicli ripetuti nell'anno e coltura precedente

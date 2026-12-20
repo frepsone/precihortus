@@ -17,6 +17,7 @@ import { initProduzione, renderProduzione } from './views/produzione.js';
 import { initRese, renderRese } from './views/rese.js';
 import { initConcimazione, renderConcimazione } from './views/concimazione.js';
 import { initCatalogo, renderCatalogo } from './views/catalogo.js';
+import { initMeteo, renderMeteo } from './views/meteo.js';
 import { applyCatalog } from './logic/catalogoUtente.js';
 import { fillCrops } from './views/colture.js';
 import { fillCropSel } from './views/produzione.js';
@@ -52,7 +53,7 @@ function route() {
 addEventListener('hashchange', route);
 
 // Catalogo del terreno (specie e cultivar modificate da te): se è cambiato rifaccio gli elenchi delle specie
-function renderAll() { if (applyCatalog()) { fillCrops(); fillCropSel(); } renderScheda(); opts(); renderCampo(); renderRot(); renderPlants(); renderCal(); renderLog(); fillCfg(); preview(); renderAccount(); renderProduzione(); renderRese(); renderConcimazione(); renderCatalogo(); mapMod?.renderMappa(); }
+function renderAll() { if (applyCatalog()) { fillCrops(); fillCropSel(); } renderScheda(); opts(); renderCampo(); renderRot(); renderPlants(); renderCal(); renderLog(); fillCfg(); preview(); renderAccount(); renderProduzione(); renderRese(); renderConcimazione(); renderCatalogo(); renderMeteo(); mapMod?.renderMappa(); }
 onRender(renderAll);
 
 // Prima carico i dati dal dispositivo, poi disegno tutto
@@ -66,6 +67,7 @@ initProduzione();
 initRese();
 initConcimazione();
 initCatalogo();
+initMeteo();
 initRegistro();
 initImpostazioni();
 // Se il link di accesso nell'email era scaduto, lo dico e apro Impostazioni
