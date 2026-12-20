@@ -1,5 +1,5 @@
 // Pannello "Pianifica da una produzione" (scheda Colture): kg a settimana → piante, date, aiuole.
-import { CROPS, FAM, ORDER } from '../data/catalogo.js';
+import { C, CROPS, FAM, ORDER } from '../data/catalogo.js';
 import { cvOptions } from '../data/tipi.js';
 import { S, addPlants, saveSite } from '../store.js';
 import { $, esc, num, status, uid } from '../util.js';
@@ -37,7 +37,7 @@ function loadYield(useRef) {
 }
 function srcText(y, r) {
   const t = r ? `<b>Riferimento</b> per ${esc($('#qCrop').value)} in ${r.zone}: ${num(r.qha / 10, 1)} t/ha (${num(r.kgm2, 1)} kg/m² di campo) → <b>${num(r.y, 2)} kg</b> a pianta con le tue aiuole, scarto ${r.waste}%, fallanze ${r.loss}%. `
-    + (r.src === 'ER' ? `Fonte: ${REF_SRC}.` : `<span class="warn">Stima</span>${r.est ? ' (in tabella c\'è solo la pianura: collina = pianura × 0,8)' : ''}.`)
+    + (r.src === 'ER' ? `Fonte: ${REF_SRC}.` : r.src === 'tuo' ? `Valore del tuo catalogo${r.est ? ' (collina = pianura × 0,8)' : ''}.` : `<span class="warn">Stima</span>${r.est ? ' (in tabella c\'è solo la pianura: collina = pianura × 0,8)' : ''}.`)
     + (r.note ? ` ${esc(r.note.charAt(0).toUpperCase() + r.note.slice(1))}.` : '')
     + (r.cvf.why ? ` Cultivar: ${esc(r.cvf.why)}, resa × ${num(r.cvf.f, 2)} (stima).` : '')
     + ' Scarto e fallanze sono stime. Sono medie di aziende professionali: al primo anno o in biologico tieniti un margine.'
@@ -98,8 +98,15 @@ function addToPlan() {
   $('#qOut').innerHTML = `<p><b>Aggiunte al piano ${list.length} colture di ${esc(crop)}${cv ? ' ' + esc(cv) : ''}.</b> Le trovi nell'elenco qui sotto, nel Campo e nel Calendario. Cambia un valore qui sopra per un nuovo calcolo.</p>`;
 }
 
+// Elenco delle specie (rifatto anche quando cambi il catalogo)
+export function fillCropSel() {
+  const v = $('#qCrop').value;
+  $('#qCrop').innerHTML = ORDER.concat('per').map(f => `<optgroup label="${FAM[f][0]}">` + CROPS.filter(r => r[1] === f).map(r => `<option>${esc(r[0])}</option>`).join('') + '</optgroup>').join('');
+  if (v && C[v]) $('#qCrop').value = v;
+}
+
 export function initProduzione() {
-  $('#qCrop').innerHTML = ORDER.concat('per').map(f => `<optgroup label="${FAM[f][0]}">` + CROPS.filter(r => r[1] === f).map(r => `<option>${r[0]}</option>`).join('') + '</optgroup>').join('');
+  fillCropSel();
   $('#qCrop').value = 'Lattuga';
   const y = new Date().getFullYear() + 1;
   $('#qFrom').value = `${y}-05-01`; $('#qTo').value = `${y}-09-30`;

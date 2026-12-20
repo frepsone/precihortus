@@ -16,6 +16,10 @@ import { renderCal } from './views/calendario.js';
 import { initProduzione, renderProduzione } from './views/produzione.js';
 import { initRese, renderRese } from './views/rese.js';
 import { initConcimazione, renderConcimazione } from './views/concimazione.js';
+import { initCatalogo, renderCatalogo } from './views/catalogo.js';
+import { applyCatalog } from './logic/catalogoUtente.js';
+import { fillCrops } from './views/colture.js';
+import { fillCropSel } from './views/produzione.js';
 import { initRegistro, renderLog } from './views/registro.js';
 import { fillCfg, initImpostazioni, renderAccount } from './views/impostazioni.js';
 import { initSync, linkError, onSyncState, syncBar, syncText } from './sync.js';
@@ -47,11 +51,13 @@ function route() {
 }
 addEventListener('hashchange', route);
 
-function renderAll() { renderScheda(); opts(); renderCampo(); renderRot(); renderPlants(); renderCal(); renderLog(); fillCfg(); preview(); renderAccount(); renderProduzione(); renderRese(); renderConcimazione(); mapMod?.renderMappa(); }
+// Catalogo del terreno (specie e cultivar modificate da te): se è cambiato rifaccio gli elenchi delle specie
+function renderAll() { if (applyCatalog()) { fillCrops(); fillCropSel(); } renderScheda(); opts(); renderCampo(); renderRot(); renderPlants(); renderCal(); renderLog(); fillCfg(); preview(); renderAccount(); renderProduzione(); renderRese(); renderConcimazione(); renderCatalogo(); mapMod?.renderMappa(); }
 onRender(renderAll);
 
 // Prima carico i dati dal dispositivo, poi disegno tutto
 await loadStore();
+applyCatalog();
 onSaveError(() => status('Attenzione: salvataggio sul dispositivo non riuscito (memoria piena?). Copia un backup da Impostazioni.'));
 
 initCampo();
@@ -59,6 +65,7 @@ initColture();
 initProduzione();
 initRese();
 initConcimazione();
+initCatalogo();
 initRegistro();
 initImpostazioni();
 // Se il link di accesso nell'email era scaduto, lo dico e apro Impostazioni

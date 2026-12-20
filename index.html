@@ -343,6 +343,40 @@
     <p class="muted">Ogni anno ogni blocco passa alla famiglia successiva: solanacee → cucurbitacee → brassicacee → radici e bulbi → leguminose e foglia → di nuovo solanacee. Così la stessa famiglia torna sullo stesso terreno solo dopo 5 anni. I blocchi sono intercalati: l'aiuola 1 è nel blocco A, la 2 nel B e così via, quindi due aiuole vicine non hanno mai la stessa famiglia. Le colture perenni (fragola, carciofo, asparago) vanno in un'area a parte.</p>
     <div class="scroll"><table id="rotTab"></table></div>
   </div>
+  <div class="card" id="catCard">
+    <h2 style="font-size:28px">Catalogo colture</h2>
+    <p class="muted" style="margin:4px 0 8px">Correggi i dati di una specie (tempi, sesto d'impianto, resa), aggiungi specie nuove e le tue cultivar. Le modifiche valgono per il terreno scelto in alto; i valori originali restano e puoi tornarci quando vuoi.</p>
+    <div class="row"><div><label for="ctCrop">Specie</label><select id="ctCrop"></select></div></div>
+    <form id="ctForm" class="row" autocomplete="off" style="margin-top:8px">
+      <div id="ctNameW"><label for="ctName">Nome della specie</label><input id="ctName" maxlength="40"></div>
+      <div><label for="ctF">Gruppo di rotazione</label><select id="ctF"></select></div>
+      <div><label for="ctBot">Famiglia botanica</label><input id="ctBot" list="ctBotL" maxlength="30"><datalist id="ctBotL"></datalist></div>
+      <div><label for="ctM">Metodo</label><select id="ctM"><option value="T">Trapianto</option><option value="D">Semina diretta</option></select></div>
+      <div><label for="ctV">Giorni in vivaio</label><input type="number" min="0" max="200" inputmode="numeric" id="ctV"></div>
+      <div><label for="ctG">Giorni dalla messa in campo alla raccolta</label><input type="number" min="1" max="400" inputmode="numeric" id="ctG" required></div>
+      <div><label for="ctW">Durata della raccolta (giorni)</label><input type="number" min="1" max="365" inputmode="numeric" id="ctW" required></div>
+      <div><label for="ctFile">File per aiuola</label><input type="number" min="1" max="12" inputmode="numeric" id="ctFile" required></div>
+      <div><label for="ctDist">Distanza sulla fila (cm)</label><input type="number" min="1" max="300" inputmode="numeric" id="ctDist" required></div>
+      <div><label for="ctQ">Resa in pianura (q/ha)</label><input type="number" min="0" step="1" inputmode="decimal" id="ctQ"></div>
+      <div><label for="ctWaste">Scarto (%)</label><input type="number" min="0" max="90" step="1" inputmode="decimal" id="ctWaste"></div>
+      <div><label for="ctLoss">Fallanze (%)</label><input type="number" min="0" max="90" step="1" inputmode="decimal" id="ctLoss"></div>
+      <div style="flex-basis:100%"><label for="ctNote">Note di coltivazione</label><textarea id="ctNote" rows="2" maxlength="300"></textarea></div>
+      <p id="ctOrig" class="muted" style="flex-basis:100%;margin:0;font-size:13px"></p>
+      <div class="row" style="flex-basis:100%"><button class="pri" type="submit" id="ctSave">Salva</button><button type="button" id="ctReset">Ripristina i valori originali</button><button type="button" id="ctDel">Elimina la specie</button></div>
+    </form>
+    <h3 style="font-size:22px;margin:16px 0 4px">Le tue cultivar di <span id="ctCvT"></span></h3>
+    <div id="ctCvList"></div>
+    <form id="ctCvForm" class="row" autocomplete="off">
+      <div><label for="cvName">Nome</label><input id="cvName" maxlength="40" required></div>
+      <div><label for="cvDesc">Caratteristiche</label><input id="cvDesc" maxlength="120"></div>
+      <div><label for="cvFrom">Trapianto o semina da</label><select id="cvFrom"></select></div>
+      <div><label for="cvTo">fino a</label><select id="cvTo"></select></div>
+      <div><label for="cvMin">Ciclo min (giorni)</label><input type="number" min="1" max="400" inputmode="numeric" id="cvMin"></div>
+      <div><label for="cvMax">Ciclo max (giorni)</label><input type="number" min="1" max="400" inputmode="numeric" id="cvMax"></div>
+      <div style="flex:0 0 auto;align-self:end"><button type="submit">Aggiungi cultivar</button></div>
+    </form>
+    <p class="muted" style="font-size:13px">Senza ciclo la cultivar usa quello della specie. Le nuove specie non hanno una scheda di concimazione regionale né un prezzo di riferimento: il prezzo lo metti in Produzione.</p>
+  </div>
   <div class="card" id="sitesCard">
     <h2 style="font-size:28px">Terreni</h2>
     <p class="muted">Ogni terreno ha la sua mappa, il suo piano delle aiuole e il suo registro. Quello che vedi nelle altre schede è il terreno scelto in alto.</p>

@@ -49,7 +49,7 @@ export function refYield(crop, cv, zone = zoneOf()) {
   const m2pl = (S.cfg.wid + CORRIDOR) * S.cfg.len / ppb;
   return {
     y: +(qha / 100 * m2pl * k.f).toPrecision(2), waste: r[3], loss: r[4], qha, kgm2: qha / 100,
-    src: r[2] === 'ER' && !est ? 'ER' : 'stima', est, note: r[5], cvf: k, zone,
+    src: r[2] === 'ER' && !est ? 'ER' : r[2] === 'tuo' ? 'tuo' : 'stima', est, note: r[5], cvf: k, zone,
   };
 }
 // Resa per pianta attesa: quella salvata dall'utente, altrimenti quella di riferimento

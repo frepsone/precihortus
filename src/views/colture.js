@@ -88,7 +88,7 @@ export function renderPlants() {
 }
 
 // Elenco delle colture: la famiglia prevista dalla rotazione per l'aiuola scelta va per prima
-function fillCrops() {
+export function fillCrops() {
   const b = +$('#pBed').value, d = $('#pDate').value || today();
   const exp = b ? rot(blockOf(b), pd(d).getFullYear()) : null;
   const cur = $('#pCrop').value;
