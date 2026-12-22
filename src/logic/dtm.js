@@ -4,6 +4,7 @@
 // Il servizio vuole coordinate UTM fuso 32 (EPSG:7791): le converto qui da longitudine/latitudine.
 // Le quote del DTM sono del terreno nudo (senza alberi né edifici); precisione verticale circa 10 cm.
 import { area, pointInPolygon, toLonLat, toXY } from './geo.js';
+import { grid, stats } from './rilievo.js';
 
 const BASE = 'https://servizigis.regione.emilia-romagna.it/arcgis/rest/services/public/';
 const SERVICES = [
@@ -115,6 +116,17 @@ export async function areaSlope(geom, alongDeg = null) {
     out.slopeLen = r1(Math.abs(a * Math.sin(t) + b * Math.cos(t)) * 100);
   }
   return out;
+}
+
+// Pendenza media e massima di un campo, frutteto, prato… (vedi rilievo.js).
+// Per le aree molto piccole o strette, dove non avrebbe senso, resta il piano medio.
+export async function fieldSlope(geom) {
+  const g = await grid([geom], elevations); // stessa griglia del riquadro "Pendenze e linee di livello": così i valori coincidono
+  if (!g.idx.length) throw new Error('nessuna quota disponibile in questa zona');
+  const s = stats(g, [geom]);
+  if (!s) return areaSlope(geom);
+  delete s.at;
+  return { ...s, src: g.src };
 }
 
 // Profilo di una linea (siepe, linea irrigua): quote ogni metro circa, lunghezza vera lungo il terreno.

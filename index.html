@@ -87,6 +87,16 @@
   </div>
   <p class="muted" id="mapDtmMsg" style="font-size:13px;margin:4px 0"></p>
   <div id="map"></div>
+  <div class="card" id="mapRelief">
+    <h2 style="font-size:26px">Pendenze e linee di livello</h2>
+    <div class="row" style="margin-top:8px">
+      <div><label for="rlArea">Area</label><select id="rlArea"></select></div>
+      <div><label for="rlEq">Una linea ogni</label><select id="rlEq"><option value="0">automatico</option><option value="0.1">10 cm</option><option value="0.25">25 cm</option><option value="0.5">50 cm</option><option value="1">1 m</option><option value="2">2 m</option><option value="5">5 m</option><option value="10">10 m</option></select></div>
+      <div style="flex:0 0 auto"><button type="button" class="pri" id="rlGo">Calcola</button></div>
+    </div>
+    <p class="muted" id="rlMsg" style="font-size:13px;margin:6px 0 0"></p>
+    <div id="rlOut"></div>
+  </div>
   <div class="card" id="mapSeries" hidden>
     <h2 style="font-size:26px">Serie di aiuole</h2>
     <p class="muted" style="margin:4px 0">Il pallino arancione è il primo angolo della prima aiuola: <b>tocca la mappa</b> per spostarlo. Le aiuole si affiancano verso destra, guardando nella direzione della lunghezza.</p>

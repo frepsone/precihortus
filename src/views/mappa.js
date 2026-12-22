@@ -13,7 +13,8 @@ import { nice, pd, today } from '../logic/date.js';
 import { BL, blockOf, rot, secOf } from '../logic/rotazione.js';
 import { activeOn } from '../logic/calendario.js';
 import { area, bedSeries, fillBeds, length, longestSide, longestSideAzimuth, pointInPolygon, toLonLat, toXY } from '../logic/geo.js';
-import { DTM_CREDIT, areaSlope, aspectName, lineProfile, pointElevation, slopeFactor } from '../logic/dtm.js';
+import { autoStep, contours, grid, stats } from '../logic/rilievo.js';
+import { DTM_CREDIT, areaSlope, aspectName, elevations, fieldSlope, lineProfile, pointElevation, slopeFactor } from '../logic/dtm.js';
 import { GPS_NOTE, accLevel, available as gpsAvailable, averagePosition, errorText, keepAwake, lastFix, makeTrack, onFix, startWatch, stopWatch, watching } from '../logic/gps.js';
 import { TYPES } from '../data/catalogo.js';
 import { openBed } from './campo.js';
@@ -100,7 +101,7 @@ function measureText(f) {
 function slopeText(f) {
   const p = f.props || {}, s = slopeOf(f);
   if (s == null) return f.geom.type === 'Point' ? '' : 'Pendenza non indicata: misure in pianta (come terreno piano).';
-  let t = `Pendenza ${num(s, 1)}%`;
+  let t = p.slopeMax != null ? `Pendenza media <b>${num(s, 1)}%</b>, massima <b>${num(p.slopeMax, 1)}%</b>` : `Pendenza ${num(s, 1)}%`;
   if (p.slope == null && f.kind === 'bed') t += ' (media delle aiuole, da Impostazioni)';
   if (p.aspect != null) t += `, esposta a ${aspectName(p.aspect)}`;
   if (p.slopeLen != null) t += ` · lungo l'aiuola ${num(p.slopeLen, 1)}%`;
@@ -112,10 +113,10 @@ function slopeText(f) {
 // Calcolo dal DTM della Regione e salvataggio nell'elemento
 async function dtmFor(f) {
   const g = f.geom, props = { ...f.props };
-  for (const k of ['slope', 'aspect', 'slopeLen', 'zmin', 'zmax', 'len3d', 'z', 'src']) delete props[k];
+  for (const k of ['slope', 'aspect', 'slopeMax', 'slopeLen', 'zmin', 'zmax', 'len3d', 'z', 'src']) delete props[k];
   if (g.type === 'Point') Object.assign(props, await pointElevation(g.coordinates));
   else if (g.type === 'Polygon' || g.type === 'MultiPolygon') {
-    const r = await areaSlope(g, f.kind === 'bed' ? longestSideAzimuth(g) : null);
+    const r = f.kind === 'bed' ? await areaSlope(g, longestSideAzimuth(g)) : await fieldSlope(g);
     delete r.n;
     Object.assign(props, r);
   } else Object.assign(props, await lineProfile(g));
@@ -162,7 +163,11 @@ function initMap() {
   logsLayer = L.layerGroup();
   const LOGS_NAME = 'Registrazioni con posizione';
   if (localStorage.getItem('precihortus-registrazioni') === 'si') logsLayer.addTo(map);
-  L.control.layers({ 'Satellite Esri': esri }, { [NOMI_NAME]: nomi, [RER_NAME]: rer, [LOGS_NAME]: logsLayer }, { collapsed: true }).addTo(map);
+  levelsLayer = L.layerGroup();
+  const LEV_NAME = 'Linee di livello';
+  if (localStorage.getItem('precihortus-livelli') !== 'no') levelsLayer.addTo(map);
+  map.on('overlayadd overlayremove', e => { if (e.name === LEV_NAME) localStorage.setItem('precihortus-livelli', e.type === 'overlayadd' ? 'si' : 'no'); });
+  L.control.layers({ 'Satellite Esri': esri }, { [NOMI_NAME]: nomi, [RER_NAME]: rer, [LEV_NAME]: levelsLayer, [LOGS_NAME]: logsLayer }, { collapsed: true }).addTo(map);
   map.on('overlayadd overlayremove', e => { if (e.name === LOGS_NAME) localStorage.setItem('precihortus-registrazioni', e.type === 'overlayadd' ? 'si' : 'no'); });
   map.on('overlayadd overlayremove', e => { if (e.name === RER_NAME) localStorage.setItem('precihortus-ortofoto', e.type === 'overlayadd' ? 'si' : 'no'); });
   L.control.scale({ imperial: false }).addTo(map);
@@ -287,6 +292,7 @@ function redraw() {
   }
   drawZones();
   drawPlus();
+  renderRelief();
   // Registrazioni del registro fatte con la posizione GPS
   logsLayer.clearLayers();
   for (const l of S.logs) {
@@ -305,6 +311,7 @@ const ZCOL = ['#ff4081', '#00e5ff', '#ffea00', '#b388ff', '#ff9100', '#76ff03', 
 export const zonesOf = feats => [...new Set(feats.filter(f => f.kind === 'bed' && f.props?.zone).map(f => f.props.zone))].sort((a, b) => a.localeCompare(b, 'it'));
 const zoneColor = z => ZCOL[zonesOf(S.features).indexOf(z) % ZCOL.length];
 let zonesLayer = null, legend = null;
+
 
 // Inviluppo convesso dei punti (algoritmo "monotone chain"), in metri
 function hull(pts) {
@@ -364,7 +371,7 @@ function updateGeom(id, ly) {
   const { geom, diameter } = geomOf(ly);
   const props = { ...f.props, ...(diameter ? { diameter } : {}) };
   // la forma è cambiata: i valori presi dal DTM non valgono più (la pendenza resta, va ricalcolata)
-  if (props.src) { for (const k of ['len3d', 'zmin', 'zmax', 'z', 'slopeLen', 'aspect']) delete props[k]; props.src = 'forma cambiata: ricalcola'; }
+  if (props.src) { for (const k of ['len3d', 'zmin', 'zmax', 'z', 'slopeLen', 'aspect', 'slopeMax']) delete props[k]; props.src = 'forma cambiata: ricalcola'; }
   saveFeature({ ...f, geom, props });
   if (selected === id) renderInfo();
 }
@@ -487,7 +494,7 @@ function renderInfo() {
     if ($('#fSlope')) {
       const v = $('#fSlope').value === '' ? null : Math.max(0, +$('#fSlope').value);
       // pendenza scritta a mano: i valori del DTM che non corrispondono più li tolgo
-      if (v !== (f.props?.slope ?? null)) { for (const k of ['aspect', 'slopeLen', 'len3d', 'src']) delete props[k]; }
+      if (v !== (f.props?.slope ?? null)) { for (const k of ['aspect', 'slopeMax', 'slopeLen', 'len3d', 'src']) delete props[k]; }
       if (v == null) delete props.slope; else props.slope = v;
     }
     saveFeature({ ...f, name: $('#fName').value.trim(), props });
@@ -499,6 +506,107 @@ function renderInfo() {
   });
   $('#fOpen')?.addEventListener('click', () => openBed(+f.props.bed));
   $('#fFill')?.addEventListener('click', () => openFill(f.id));
+}
+
+/* ---------- Pendenze e linee di livello ---------- */
+// Il rilievo (griglia di quote) resta sul dispositivo, uno per terreno: così si rivede anche senza rete.
+const AREAS = new Set(['plot', 'field', 'orchard', 'vineyard', 'meadow', 'wood']);
+const isPoly = f => f.geom.type === 'Polygon' || f.geom.type === 'MultiPolygon';
+const reliefKey = () => 'precihortus-rilievo-' + S.site;
+let levelsLayer = null, relief = null, reliefSite = null, reliefDrawn = '', reliefBusy = false;
+
+// Area da rilevare: un elemento scelto, oppure tutto il terreno (campi, frutteti, prati, perimetri…
+// più il contorno delle aiuole che stanno fuori da quelli)
+function reliefGeoms(id) {
+  if (id !== 'all') { const f = featById(id); return f && isPoly(f) ? [f.geom] : []; }
+  const big = S.features.filter(f => AREAS.has(f.kind) && isPoly(f)).map(f => f.geom);
+  const first = f => (f.geom.type === 'Polygon' ? f.geom.coordinates[0][0] : f.geom.coordinates[0][0][0]);
+  const beds = S.features.filter(f => (f.kind === 'bed' || f.kind === 'sector') && isPoly(f) && !big.some(g => pointInPolygon(first(f), g)));
+  if (beds.length) {
+    const o = first(beds[0]);
+    const pts = beds.flatMap(f => (f.geom.type === 'Polygon' ? f.geom.coordinates[0] : f.geom.coordinates.flatMap(p => p[0]))).map(p => toXY(o, p));
+    const ring = hull(pts).map(p => toLonLat(o, p));
+    if (ring.length > 2) big.push({ type: 'Polygon', coordinates: [[...ring, ring[0]]] });
+  }
+  return big;
+}
+const reliefSig = id => JSON.stringify(reliefGeoms(id));
+
+function renderRelief() {
+  if (reliefSite !== S.site) {
+    reliefSite = S.site; relief = null; reliefDrawn = '';
+    try { relief = JSON.parse(localStorage.getItem(reliefKey())); } catch (e) { /* niente */ }
+    $('#rlEq').value = relief?.eq || '0';
+    $('#rlMsg').textContent = '';
+  }
+  // menu delle aree
+  const list = S.features.filter(f => AREAS.has(f.kind) && isPoly(f));
+  const cur = $('#rlArea').value || relief?.id || 'all';
+  const html = '<option value="all">Tutto il terreno</option>' + list.map((f, i) => `<option value="${esc(f.id)}">${esc(KINDS[f.kind].label.replace(/ \(.*/, ''))} ${esc(f.name || i + 1)} · ${num(area(f.geom))} m²</option>`).join('');
+  if ($('#rlArea').innerHTML !== html) $('#rlArea').innerHTML = html;
+  $('#rlArea').value = cur === 'all' || list.some(f => f.id === cur) ? cur : 'all';
+  const none = !reliefGeoms('all').length;
+  $('#rlGo').disabled = reliefBusy || none;
+  // se la forma è cambiata il rilievo non vale più
+  const old = relief && reliefSig(relief.id) !== relief.sig;
+  const key = relief && !old ? relief.sig + relief.at + $('#rlEq').value : '';
+  if (key && key === reliefDrawn) return;
+  reliefDrawn = key;
+  levelsLayer.clearLayers();
+  if (!key) {
+    $('#rlOut').innerHTML = none ? '<p class="muted">Disegna prima un campo, un perimetro o delle aiuole.</p>' : old ? '<p class="warn">Le forme sulla mappa sono cambiate: premi di nuovo Calcola.</p>' : '';
+    return;
+  }
+  const geoms = JSON.parse(relief.sig), st = stats(relief.g, geoms);
+  if (!st) { $('#rlOut').innerHTML = '<p class="warn">Area troppo piccola o stretta per una misura sensata.</p>'; return; }
+  const eq = +$('#rlEq').value || autoStep(st.zmax - st.zmin), dec = eq < 0.5 ? 2 : eq < 1 ? 1 : 0;
+  const lines = contours(relief.g, geoms, eq), levels = new Set(lines.map(l => l.m));
+  const ll = l => l.map(([lon, lat]) => [lat, lon]), opt = { interactive: false, pmIgnore: true };
+  const master = l => levels.size <= 5 || l.m % 5 === 0; // una linea ogni 5 è più grossa e ha la quota
+  for (const l of lines) L.polyline(ll(l.line), { ...opt, color: '#000', weight: master(l) ? 5 : 3.5, opacity: .45 }).addTo(levelsLayer);
+  for (const l of lines) L.polyline(ll(l.line), { ...opt, color: '#ffd180', weight: master(l) ? 2.6 : 1.4 }).addTo(levelsLayer);
+  // quota scritta sul tratto più lungo di ogni linea grossa
+  for (const m of levels) {
+    const best = lines.filter(l => l.m === m).sort((a, b) => length({ type: 'LineString', coordinates: b.line }) - length({ type: 'LineString', coordinates: a.line }))[0];
+    if (!master(best)) continue;
+    const [lon, lat] = best.line[Math.floor(best.line.length / 2)];
+    L.marker([lat, lon], { ...opt, icon: L.divIcon({ className: 'levlbl', html: `<span>${num(best.z, dec)}</span>`, iconSize: [0, 0] }) }).addTo(levelsLayer);
+  }
+  if (st.slopeMax >= 1) L.marker([st.at[1], st.at[0]], { ...opt, icon: L.divIcon({ className: 'levlbl max', html: `<span>▲ max ${num(st.slopeMax, 1)}%</span>`, iconSize: [0, 0] }) }).addTo(levelsLayer);
+  $('#rlOut').innerHTML = `<div class="figs"><div class="fig"><b>${num(st.slope, 1)}%</b><span>pendenza media</span></div>
+  <div class="fig"><b>${num(st.slopeMax, 1)}%</b><span>pendenza massima${st.slopeMax >= 1 ? ' (▲ sulla mappa)' : ''}</span></div>
+  <div class="fig"><b>${num(st.zmax - st.zmin, 1)} m</b><span>dislivello, da ${num(st.zmin, 1)} a ${num(st.zmax, 1)} m di quota</span></div>
+  ${st.aspect != null ? `<div class="fig"><b>${aspectName(st.aspect)}</b><span>verso dove scende</span></div>` : ''}</div>
+  <p class="muted" style="font-size:13px">${lines.length ? `Linee di livello ogni ${num(eq, eq < 0.5 ? 2 : 1)} m.` : 'Nessuna linea: il terreno è più piatto della distanza scelta.'}${eq < 0.25 && lines.length ? ' Così fitte sono solo indicative: il rilievo ha una precisione di circa 10 cm.' : ''}
+  Le pendenze sono misurate su tratti di circa ${num(Math.max(5, relief.g.step * 3))} m: scarpate e fossi più corti risultano meno ripidi del vero. Rilievo del ${nice(relief.at.slice(0, 10))} da ${esc(relief.g.src)}. ${DTM_CREDIT}.</p>`;
+}
+
+async function calcRelief() {
+  const id = $('#rlArea').value, geoms = reliefGeoms(id), site = S.site;
+  if (!geoms.length || reliefBusy) return;
+  reliefBusy = true; $('#rlGo').disabled = true;
+  $('#rlMsg').textContent = 'Chiedo le quote al servizio della Regione…';
+  try {
+    const sig = JSON.stringify(geoms), g = await grid(geoms, elevations);
+    if (g.idx.length < 9) throw new Error('nessuna quota disponibile in questa zona');
+    const r = { id, sig, at: new Date().toISOString(), eq: $('#rlEq').value, g };
+    try { localStorage.setItem('precihortus-rilievo-' + site, JSON.stringify(r)); } catch (e) { /* memoria piena: vale finché l'app è aperta */ }
+    if (site === S.site) {
+      relief = r; $('#rlMsg').textContent = '';
+      if (!map.hasLayer(levelsLayer)) levelsLayer.addTo(map);
+      const b = L.latLngBounds(geoms.flatMap(x => (x.type === 'Polygon' ? x.coordinates[0] : x.coordinates.flatMap(p => p[0]))).map(([lon, lat]) => [lat, lon]));
+      if (!editing()) map.fitBounds(b, { padding: [20, 20], maxZoom: 20 });
+    }
+  } catch (e) { if (site === S.site) $('#rlMsg').innerHTML = `<span class="warn">Calcolo non riuscito: ${esc(e.message)}.</span>`; }
+  reliefBusy = false;
+  renderRelief();
+}
+function initRelief() {
+  $('#rlGo').addEventListener('click', calcRelief);
+  $('#rlEq').addEventListener('input', () => {
+    if (relief) { relief.eq = $('#rlEq').value; try { localStorage.setItem(reliefKey(), JSON.stringify(relief)); } catch (e) { /* pazienza */ } }
+    renderRelief();
+  });
 }
 
 /* ---------- Riepilogo misure ---------- */
@@ -830,7 +938,7 @@ const compactNums = a => {
   for (let i = 0; i < a.length; i++) { let j = i; while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++; out.push(j > i ? `${a[i]}–${a[j]}` : a[i]); i = j; }
   return out.join(', ');
 };
-const clearDtm = props => { if (props.src) { for (const k of ['len3d', 'zmin', 'zmax', 'z', 'slopeLen', 'aspect']) delete props[k]; props.src = 'forma cambiata: ricalcola'; } return props; };
+const clearDtm = props => { if (props.src) { for (const k of ['len3d', 'zmin', 'zmax', 'z', 'slopeLen', 'aspect', 'slopeMax']) delete props[k]; props.src = 'forma cambiata: ricalcola'; } return props; };
 function groupDone(msg, list) {
   if (list) saveFeatures(list);
   renderGroup(); restyle();
@@ -844,13 +952,13 @@ function applyData() {
   const list = grpBeds().map(f => {
     const props = { ...f.props };
     if (dr !== '') props.drip = Math.max(0, +dr);
-    if (sl !== '') { props.slope = Math.max(0, +sl); for (const k of ['aspect', 'slopeLen', 'len3d', 'src']) delete props[k]; }
+    if (sl !== '') { props.slope = Math.max(0, +sl); for (const k of ['aspect', 'slopeMax', 'slopeLen', 'len3d', 'src']) delete props[k]; }
     return { ...f, props };
   });
   groupDone(`Cambiate ${list.length} aiuole.`, list);
 }
 function clearSlope() {
-  const list = grpBeds().map(f => { const props = { ...f.props }; for (const k of ['slope', 'aspect', 'slopeLen', 'len3d', 'zmin', 'zmax', 'src']) delete props[k]; return { ...f, props }; });
+  const list = grpBeds().map(f => { const props = { ...f.props }; for (const k of ['slope', 'aspect', 'slopeMax', 'slopeLen', 'len3d', 'zmin', 'zmax', 'src']) delete props[k]; return { ...f, props }; });
   groupDone(`Tolta la pendenza a ${list.length} aiuole: ora usano la pendenza media delle Impostazioni (o pianura).`, list);
 }
 
@@ -1161,6 +1269,7 @@ export function showMappa() {
     $('#mapSearch').addEventListener('submit', searchPlace);
     $('#mapSeriesBtn').addEventListener('click', openSeries);
     initGroup();
+    initRelief();
     $('#sClose').addEventListener('click', closeSeries);
     $('#sCreate').addEventListener('click', createSeries);
     ['#sN', '#sW', '#sL', '#sC', '#sA', '#sFirst', '#sDrip', '#sSec'].forEach(s => $(s).addEventListener('input', previewSeries));
