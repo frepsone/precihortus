@@ -1,4 +1,6 @@
-// Bozza automatica del piano colturale (portata da legacy-v2 con gli stessi valori).
+// Bozza automatica del piano colturale (nata da legacy-v2; blocchi bra, rad e leg cambiati il 27/12/2026).
+// Regola: nella stessa aiuola mai due colture di fila della stessa famiglia, e i cavoli una volta sola
+// nell'anno. Per questo nel blocco dei cavoli metà del ciclo va a leguminose e insalate.
 // In ogni blocco vanno le colture del gruppo di rotazione dell'anno, divise per quote di aiuole,
 // con trapianti a scaglioni e, dove c'è, un secondo ciclo. Se il secondo ciclo si sovrappone al
 // primo, parte 7 giorni dopo la fine di quello.
@@ -12,9 +14,9 @@ import { activeOn, tl } from './calendario.js';
 export const TPL={
 sol:[[.35,3,14,[['Pomodoro','Ricciolino F1','04-25']]],[.15,2,14,[['Pomodoro','Lobello F1','05-01']]],[.15,2,14,[['Peperone','Alceste F1','05-10']]],[.15,2,14,[['Melanzana','Nilo F1','05-10']]],[.2,2,14,[['Patata','Agata','03-20']]]],
 cuc:[[.35,4,25,[['Zucchina','Aloha F1','04-25']]],[.15,2,30,[['Cetriolo','Prymus F1','05-05']]],[.2,1,0,[['Zucca','Delica F1','05-10']]],[.15,3,14,[['Melone','Celestial F1','05-05']]],[.15,2,14,[['Anguria','Miyako Asahi F1','05-05']]]],
-bra:[[.3,3,14,[['Cavolo cappuccio','Tourima F1','03-20'],['Cavolfiore','Saitama F1','07-15']]],[.25,2,14,[['Broccolo','Green Magic F1','04-01'],['Verza','Wirosa F1','07-25']]],[.2,2,14,[['Cavolo rapa','Violetto','04-10'],['Cavolo nero','Nero di Toscana','08-01']]],[.25,2,14,[['Cavoli asiatici','Asia mix','03-25'],['Cime di rapa','Sessantina','08-20']]]],
-rad:[[.25,1,0,[['Cipolla','Dorata di Bologna F1','03-15'],['Finocchio','Leonardo Top F1','07-25']]],[.25,3,21,[['Carota','Allyance F1','03-25']]],[.2,2,14,[['Barbabietola','Detroit','04-05'],['Finocchio','Palladio F1','08-10']]],[.15,2,14,[['Porro','Mako Nice F1','06-15']]],[.15,1,0,[['Cipolla','Cipollotto','03-01'],['Aglio','Bianco Garcua top','10-25']]]],
-leg:[[.3,3,14,[['Lattuga','Aquino','03-20'],['Fagiolino','Supermarconi','06-05']]],[.25,2,14,[['Pisello','Diablo','03-15'],['Radicchio','Vasari F1','07-20']]],[.2,1,0,[['Bietola','Verde Lusiana','04-01']]],[.25,3,14,[['Lattuga','Impulsion','05-15'],['Indivia e scarola','Cardaki','08-10']]]]};
+bra:[[.15,3,14,[['Cavolo cappuccio','Tourima F1','03-20'],['Fagiolino','Major','07-05']]],[.15,3,14,[['Pisello','Diablo','03-15'],['Cavolfiore','Saitama F1','07-15']]],[.125,2,14,[['Broccolo','Green Magic F1','04-01'],['Radicchio','Vasari F1','07-20']]],[.125,2,14,[['Lattuga','Impulsion','05-15'],['Verza','Wirosa F1','07-25']]],[.1,2,14,[['Cavolo rapa','Violetto','04-10'],['Fagiolino','Major','07-01']]],[.1,2,14,[['Spinacio','Semibolloso','03-15'],['Cavolo nero','Nero di Toscana','08-01']]],[.125,2,14,[['Cavoli asiatici','Asia mix','03-25'],['Lattuga','Impulsion','08-20']]],[.125,2,14,[['Fagiolino','Supermarconi','05-01'],['Cime di rapa','Sessantina','08-20']]]],
+rad:[[.25,1,0,[['Cipolla','Dorata di Bologna F1','03-15'],['Finocchio','Leonardo Top F1','07-25']]],[.25,3,21,[['Carota','Allyance F1','03-25']]],[.075,2,14,[['Barbabietola','Detroit','04-05'],['Finocchio','Palladio F1','08-10']]],[.125,2,14,[['Barbabietola','Detroit','04-05'],['Aglio','Bianco Garcua top','10-25']]],[.15,2,14,[['Porro','Mako Nice F1','06-15']]],[.15,1,0,[['Cipolla','Cipollotto','03-01'],['Finocchio','Palladio F1','08-10']]]],
+leg:[[.3,3,14,[['Lattuga','Aquino','03-20'],['Fagiolino','Supermarconi','06-05']]],[.25,2,14,[['Pisello','Diablo','03-15'],['Radicchio','Vasari F1','07-20']]],[.2,1,0,[['Bietola','Verde Lusiana','04-01']]],[.25,3,14,[['Fagiolino','Supermarconi','05-01'],['Indivia e scarola','Cardaki','08-10']]]]};
 
 // Anno della bozza a cui appartiene una riga (null = inserita a mano). Sta anche all'inizio dell'id
 // ("g2027_…"): così non si perde passando da Supabase, senza una colonna in più.
