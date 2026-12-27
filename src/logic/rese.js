@@ -6,7 +6,7 @@ import { add, pd } from './date.js';
 import { bedArea } from './rotazione.js';
 import { tl } from './calendario.js';
 import { expectedYield, plantsOf, shareOf } from './produzione.js';
-import { MARKUP, PREZZI } from '../data/prezzi.js';
+import { kgPrice } from './economia.js';
 
 const HARV = new Set(['racc', 'vend', 'scarto']);
 
@@ -95,42 +95,33 @@ export function weekly(o) {
   return { real, exp: anyExp ? exp : null };
 }
 
-// Prezzo di vendita diretta (B2C) €/kg: quello messo dall'utente, altrimenti ingrosso bio × ricarico
-const siteProps = () => S.sites.find(x => x.id === S.site)?.props || {};
-export const markup = () => siteProps().markup ?? MARKUP;
-export function priceOf(crop) {
-  const own = siteProps().prices?.[crop];
-  if (own != null) return { p: own, own: true };
-  const r = PREZZI[crop];
-  return r ? { p: Math.round(r[0] * markup() * 10) / 10, own: false, base: r[0], src: r[1], note: r[2] } : { p: null };
-}
-
 // Prospetto degli incassi previsti dal piano in un anno: kg vendibili (resa attesa × piante × (1 − scarto))
 // distribuiti in modo uniforme nei giorni di raccolta, per mese e per coltura; accanto gli incassi registrati.
+// I prezzi sono quelli della scheda Economia. kgP = kg con un prezzo: senza prezzo i kg si contano, gli euro no.
 export function forecast(plants, logs, year) {
-  const months = Array.from({ length: 12 }, () => ({ kg: 0, eur: 0, real: 0 }));
-  const by = {};
+  const months = Array.from({ length: 12 }, () => ({ kg: 0, kgP: 0, eur: 0, real: 0 }));
+  const by = {}, row = crop => ({ crop, kg: 0, kgP: 0, eur: 0, real: 0, n: 0, piW: 0, piE: 0 });
   for (const p of plants) {
     const c = C[p.crop], t = tl(p), y = expectedYield(p.crop, p.cv);
     if (!c || !t || !y) continue;
-    const pr = priceOf(p.crop).p || 0;
+    const k0 = kgPrice(p, t), pr = k0.v;
     const days = Math.max(1, Math.round((pd(t.he) - pd(t.hs)) / 864e5));
     const perDay = plantsOf(p) * y.y * (1 - (y.waste || 0) / 100) / days;
-    const k = by[p.crop] || (by[p.crop] = { crop: p.crop, kg: 0, eur: 0, real: 0, price: pr, n: 0 });
-    k.n++;
+    const k = by[p.crop] || (by[p.crop] = row(p.crop));
+    const w = plantsOf(p) * y.y; if (k0.pi != null) { k.piW += w; k.piE += w * k0.pi; } // ingrosso medio pesato sui kg
+    k.n++; if (k0.pz) k.pz = true;
     for (let d = t.hs; d < t.he; d = add(d, 1)) {
       const x = pd(d); if (x.getFullYear() !== +year) continue;
-      months[x.getMonth()].kg += perDay; months[x.getMonth()].eur += perDay * pr;
-      k.kg += perDay; k.eur += perDay * pr;
+      for (const o of [months[x.getMonth()], k]) { o.kg += perDay; if (pr != null) { o.kgP += perDay; o.eur += perDay * pr; } }
     }
   }
   for (const l of logs) {
     if (l.t !== 'vend' || +l.date.slice(0, 4) !== +year) continue;
     months[+l.date.slice(5, 7) - 1].real += +l.q || 0;
     const c = cropOf(l);
-    if (c) (by[c.crop] || (by[c.crop] = { crop: c.crop, kg: 0, eur: 0, real: 0, price: priceOf(c.crop).p, n: 0 })).real += +l.q || 0;
+    if (c) (by[c.crop] || (by[c.crop] = row(c.crop))).real += +l.q || 0;
   }
   const rows = Object.values(by).filter(r => r.kg || r.real).sort((a, b) => b.eur - a.eur);
-  const tot = months.reduce((a, m) => ({ kg: a.kg + m.kg, eur: a.eur + m.eur, real: a.real + m.real }), { kg: 0, eur: 0, real: 0 });
+  const tot = months.reduce((a, m) => ({ kg: a.kg + m.kg, kgP: a.kgP + m.kgP, eur: a.eur + m.eur, real: a.real + m.real }), { kg: 0, kgP: 0, eur: 0, real: 0 });
   return { months, rows, tot };
 }

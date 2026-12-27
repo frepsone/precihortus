@@ -1,4 +1,4 @@
-// Prezzi di riferimento per i prospetti di incasso (vendita diretta al consumatore, B2C).
+// Prezzi all'ingrosso di prodotti BIOLOGICI.
 //
 // BASE (src 'BO'): Camera di Commercio di Bologna, "Listino settimanale dei prezzi all'ingrosso -
 // prodotti ortofrutticoli biologici" (€/kg, fase intermedia della filiera), 2025: media dei listini
@@ -7,13 +7,7 @@
 //
 // STIME (src 'stima'): specie che il listino non riporta, stimate da prodotti simili (vedi nota).
 //
-// PREZZO B2C = prezzo all'ingrosso × ricarico. Il ricarico predefinito (1,5) è una STIMA: chi vende
-// direttamente incassa anche il margine di distribuzione. Per confronto, nei mercati rionali di Potenza ad
-// aprile 2025 i prezzi medi AL DETTAGLIO di prodotti convenzionali erano simili a questi all'ingrosso biologici (lattuga a
-// cappuccio 3,23 €/kg, zucchine circa 2,15 €/kg, melanzane 2,12 €/kg: Camera di Commercio della Basilicata).
-// Il ricarico e ogni prezzo si possono cambiare nella scheda Produzione.
-export const PRICE_SRC = 'Camera di Commercio di Bologna, listini dei prezzi all\'ingrosso dei prodotti biologici 2025';
-export const MARKUP = 1.5;
+// Si usano solo per i terreni con prodotto biologico certificato (scelta in Economia > Valori generali), e solo i valori 'BO'.
 // specie: [€/kg all'ingrosso bio, fonte, nota]
 export const PREZZI = {
   Pomodoro: [3.1, 'BO', 'insalataro; ciliegino circa uguale, datterino circa 3,9 €/kg'],

@@ -81,6 +81,13 @@ export function setPar(crop, cv, k, v) {
     if (!Object.keys(o).length) delete p.eco.c[key];
   });
 }
+// Prezzo medio al kg di una riga del piano, lo stesso del conto (scenario medio senza variazioni): ingrosso e vendita
+// diretta pesati con la quota. null = manca un prezzo, oppure la coltura si vende a pezzi (pz)
+export function kgPrice(p, t = tl(p)) {
+  const cv = p.cv || '', q = k => par(p.crop, cv, k, t).v, d = q('dir') / 100, pi = q('pi'), pd = d > 0 ? q('pd') : 0;
+  if (unitOf(p.crop, cv) === 'pz') return { v: null, pz: true };
+  return { pi, v: (has(pi) || d >= 1) && has(pd) ? (1 - d) * (pi || 0) + d * pd : null };
+}
 export const perBed = k => PER.has(k);
 
 /* ---------- Conto di una riga del piano ---------- */
