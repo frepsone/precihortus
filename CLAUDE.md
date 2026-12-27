@@ -50,6 +50,13 @@ Nel legacy i dati si salvano con `claude.use("db")`, che **fuori da Claude non e
 - **Ala gocciolante: mai chiederla per aiuola** (regola dell'utente). Si ricava dal piano: `dripOf(c)` in `logic/calendario.js` (1 fila = 1 ala, 2 o più file = 2 ali; eccezioni per specie nel catalogo, campo `ali`), `bedDrip(b, anno)` = massimo tra le colture dell'anno. Vale per Economia, Mappa, Colture e lavorazioni. Un vecchio `props.drip` sulla mappa o `eco.g.alaN` si ignora.
 - **D. Controllo finale.** Fatto il 27/12/2026: conti rifatti a parte su 4 colture (pomodoro, zucchina, lattuga, fagiolino) e ricavi, quantità e ore ricalcolati sulle 283 righe del 2027, tutti uguali. Restano i valori dell'utente (piantine, semi, costi, 15 prezzi mancanti): elenco in Economia > "Valori da verificare". Anche la scheda Produzione usa i prezzi di Economia (`kgPrice`), senza più ricarico ×1,5 sui prezzi biologici.
 
+## Disciplinari regionali (27/12/2026)
+
+- `data/dpi.js`: rotazione, sesti, epoche, frazionamento dell'azoto, acqua, avversità, raccolta e conservazione per 40 specie, dai documenti in `~/Desktop/Disciplinari ER` (non nel repository). Si vedono nella scheda della specie in Colture; le dosi N-P-K restano in `data/concimazione.js`. **I prodotti fitosanitari non si riportano**: cambiano durante l'anno.
+- `logic/dpi.js`: `rotWarn` (avviso mentre si aggiunge una coltura) e `rotCheck` (tutto il piano). Il disciplinare tratta tutti i cavoli come una specie sola, e così radicchi, cicorie e indivie.
+- Senza disciplinare: barbabietola, fava, ocra, batata, misticanza, carciofo; finocchio ha solo raccolta e conservazione. Le tabelle dei volumi massimi per tessitura non sono inserite: il documento dice che non valgono per la microirrigazione.
+- La bozza automatica (`genPlan`) mette nella stessa aiuola e nello stesso anno due colture della stessa famiglia in 53 casi nel 2027: da decidere con l'utente se cambiarla.
+
 ## Regole di lavoro
 
 - Commit piccoli con messaggi chiari in italiano.

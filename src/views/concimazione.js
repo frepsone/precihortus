@@ -1,6 +1,7 @@
 // Scheda "Concimazione": analisi del terreno del terreno attuale e piano di concimazione delle colture.
 import { C, FAM } from '../data/catalogo.js';
 import { AUTO, FERT_SRC, TEXTURES, calAttClass, cscClass, ntotClass, phClass } from '../data/concimazione.js';
+import { DPI } from '../data/dpi.js';
 import { doseOf, fertOf, product, soilClasses, soilOf } from '../logic/concimazione.js';
 import { S, saveSite } from '../store.js';
 import { $, esc, num } from '../util.js';
@@ -77,7 +78,7 @@ function detail(p, r) {
     <p class="muted" style="font-size:13px;margin:8px 0 0">Superficie: ${num(r.bedM2, 1)} m² di aiuola (${num(r.ha * 1e4, 1)} m² con il camminamento, che conta nelle dosi per ettaro ma non si concima).
     Sull'aiuola: <b>${num(r.kgN * 1000 / r.bedM2, 1)} g/m² di N</b>, ${num(r.kgP * 1000 / r.bedM2, 1)} g/m² di P₂O₅, ${num(r.kgK * 1000 / r.bedM2, 1)} g/m² di K₂O.
     ${prod ? `Con ${esc(site().props.fertProd.name || 'il tuo concime')}: <b>${kgs(prod.kg)}</b> di prodotto per l'azoto (porta anche ${kgs(prod.P)} di P₂O₅ e ${kgs(prod.K)} di K₂O).` : ''}
-    ${r.N > 100 ? '<br><b>Più di 100 kg/ha di azoto: dividilo in almeno due volte</b> (una parte alla semina o al trapianto, il resto in copertura).' : ''}</p></div>`;
+    ${DPI[p.crop]?.n ? `<br><b>Come dividerlo:</b> ${esc(DPI[p.crop].n)}` : r.N > 100 ? '<br><b>Più di 100 kg/ha di azoto: dividilo in almeno due volte</b> (una parte alla semina o al trapianto, il resto in copertura).' : ''}</p></div>`;
 }
 
 function renderPlan() {

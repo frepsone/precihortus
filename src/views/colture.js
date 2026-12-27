@@ -9,9 +9,12 @@ import { BL, bedArea, blockOf, lenOf, mixed, rot, secOf } from '../logic/rotazio
 import { areaLabel, loggable } from '../data/aree.js';
 import { cvOf, cvWin, hasCyc, ops, tl, dripOf, dripTxt } from '../logic/calendario.js';
 import { plantsPerBed } from '../logic/produzione.js';
+import { DPI, DPI_SRC, POST_SRC } from '../data/dpi.js';
+import { rotCheck, rotWarn } from '../logic/dpi.js';
 
 // Barra di un periodo sulla linea dei 12 mesi (a e b in giorni dell'anno; può scavalcare dicembre)
 function bar(a, b, col, op) {
+  const k = 365 * Math.floor(a / 365); a -= k; b -= k; // raccolte che cominciano dopo un anno o più (asparago)
   const o = [], L = Math.min(b, a + 364);
   const p = (x, y) => o.push(`<span style="left:${x / 365 * 100}%;width:${Math.max(.8, (y - x) / 365 * 100)}%;background:${col};opacity:${op}"></span>`);
   if (L <= 365) p(a, L); else { p(a, 365); p(0, L - 365); }
@@ -53,12 +56,45 @@ export function preview() {
   if (near.length) h += `<br><span class="warn">Nelle aiuole vicine (${near.join(', ')}) c'è già una coltura della stessa famiglia in quel periodo.</span>`;
   const clash = S.plants.filter(p => +p.bed === b).map(p => ({ p, t: tl(p) })).filter(x => x.t && x.t.field <= t.he && d <= x.t.he);
   if (clash.length) h += `<br><span class="warn">Si sovrappone a: ${clash.map(x => esc(x.p.crop) + ' (fino al ' + nice(x.t.he) + ')').join(', ')}.</span>`;
+  h += rotWarn({ id: '', bed: b, crop: c.n, date: d }).map(x => `<br><span class="warn">Disciplinare regionale: ${esc(x)}</span>`).join('');
   h += '<div style="margin-top:10px"><b>Lavorazioni previste</b><ul style="margin:4px 0;padding-left:20px">' + ops(c).map(x => `<li>${nice(add(d, x[0]))}: ${esc(x[1])}</li>`).join('') + `<li>${nice(t.he)}: fine coltura, trinciare i residui e seminare un sovescio o preparare la coltura successiva</li></ul></div>`;
   $('#pPrev').innerHTML = h;
 }
 
 function fillCv() {
   $('#pCv').innerHTML = '<option value="">Non specificata</option>' + cvOptions($('#pCrop').value, esc);
+}
+
+// Dati dei disciplinari regionali per la specie: riquadri da aprire al tocco
+function dpiHtml(c, bed) {
+  const d = DPI[c.n];
+  const head = '<h3 style="font-size:22px;margin:18px 0 4px">Disciplinare regionale 2026</h3>';
+  if (!d) return head + `<p class="muted" style="margin:0">La Regione non ha un disciplinare per ${esc(c.n)} tra quelli in cartella: valgono i dati qui sopra.</p>`;
+  const li = (t, v) => v ? `<p style="margin:6px 0"><b>${t}:</b> ${esc(v)}</p>` : '';
+  const box = (t, h) => h ? `<details class="dpi"><summary><b>${t}</b></summary><div>${h}</div></details>` : '';
+  const tab = (th, rows, cls = 'stack') => `<div class="scroll"><table class="${cls}"><thead><tr>${th.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((x, i) => `<td data-l="${th[i]}">${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const m2 = bedArea(bed), len = lenOf(bed), ali = dripOf(c);
+  // densità dell'app con i corridoi compresi, come quella dei disciplinari
+  const mine = plantsPerBed(c, bed) / (len * (S.cfg.wid + S.cfg.cor)) * 1e4;
+  const sesti = d.se ? tab(['Impianto', 'Tra le file', 'Sulla fila', 'Piante/ha'], d.se.map(r => [esc(r[0]), r[1] ? esc(r[1]) + (/[a-z]$/.test(r[1]) || r[1].includes('(') ? '' : ' cm') : '—', r[2] ? esc(r[2]) + (/[a-z]$/.test(r[2]) ? '' : ' cm') : '—', r[3] ? esc(r[3]) : '—']))
+    + `<p class="muted" style="margin:6px 0">Nell'app: ${c.file === 1 ? '1 fila' : c.file + ' file'} a ${c.dist} cm, circa ${num(Math.round(mine / 100) * 100)} piante/ha con i corridoi compresi. Puoi cambiare file e distanza da Impostazioni, Catalogo.</p>` : '';
+  const acqua = (d.irr ? `<p style="margin:6px 0">${esc(d.irr)}</p>` : '')
+    + (d.mm ? tab(['Fase', 'Al giorno', 'Per questa aiuola'], d.mm.map(([f, v]) => [esc(f), num(v, 1) + ' mm', num(v * m2) + ' L']), '')
+      + `<p class="muted" style="margin:6px 0">Quantità di riferimento senza pioggia: togli quella caduta. ${esc(d.mmN || '')}</p>` : '')
+    + (d.lm ? `<p style="margin:10px 0 0"><b>In tunnel, a ogni irrigazione</b></p>` + tab(['Periodo', 'Per metro di ala', 'Per questa aiuola'], d.lm.map(([f, v]) => [esc(f), num(v, 1) + ' L', num(v * len * ali) + ' L']), '')
+      + `<p class="muted" style="margin:6px 0">${dripTxt(ali)} su ${num(len, 1)} m. Il documento chiama questi valori "giornalieri", ma nei suoi esempi li usa per ogni irrigazione (${esc(d.lmN)}).</p>` : '');
+  const cv = (d.cv || []).filter(x => (CV[c.n] || []).some(v => v[0] === x));
+  return head + `<p class="muted" style="margin:0 0 6px">${d.come ? `Manca la scheda di ${esc(c.n)}: uso quella di <b>${esc(d.come)}</b>, la più vicina. ` : ''}${d.post ? 'Non c\'è un disciplinare di coltivazione, solo le norme di raccolta e conservazione. ' : ''}Tocca una voce per aprirla.</p>`
+    + box('Rotazione', d.rot && `<p style="margin:6px 0">${esc(d.rot)}</p>`)
+    + box('Impianto e sesti', li('Quando e come', d.ep) + sesti)
+    + box('Concimazione', d.n && li('Azoto', d.n) + '<p class="muted" style="margin:6px 0">Le dosi per aiuola sono nella scheda Concimazione.</p>')
+    + box('Irrigazione', acqua)
+    + box('Malattie e insetti', d.dif && tab(['Avversità', 'Cosa fare', 'Quando intervenire'], d.dif.map(r => [`<b>${esc(r[0])}</b>`, esc(r[1]), esc(r[2])]))
+      + li('Volume massimo per i trattamenti', d.vol && `${num(d.vol)} L/ha${d.volS && d.volS !== d.vol ? ` in pieno campo, ${num(d.volS)} in serra` : ''}`)
+      + '<p class="muted" style="margin:6px 0">I prodotti ammessi non sono riportati: cambiano durante l\'anno. Controlla sempre la scheda di difesa aggiornata, il bollettino e l\'etichetta.</p>')
+    + box('Raccolta e conservazione', li('Raccolta', d.rac) + li('Conservazione', d.con))
+    + box('Cultivar nella lista regionale', cv.length && `<p style="margin:6px 0">${cv.map(esc).join(', ')}</p><p class="muted" style="margin:6px 0">Sono quelle del catalogo Orto Mio che ho trovato anche nella lista della Regione; la lista completa è nel documento.</p>`)
+    + `<p class="muted" style="font-size:13px;margin:8px 0 0">Fonte: ${d.post ? '' : `${DPI_SRC}, scheda ${esc(d.doc)}${d.rac || d.con ? '; ' : ''}`}${d.rac || d.con ? POST_SRC : ''}. Testi riassunti.</p>`;
 }
 
 // La scheda mostra la coltura (e la cultivar) dell'ultimo modulo toccato:
@@ -80,6 +116,7 @@ export function renderScheda() {
   }).join('');
   $('#scheda').innerHTML = `<h2 style="font-size:28px">Scheda: ${esc(c.n)}</h2><p style="margin:6px 0">${esc(PER[c.n] || '')}</p>
   <div class="spec" style="--fc:${fc}">${sp.map(s => `<div><b>${esc(s[0])}</b><span>${esc(s[1])}</span></div>`).join('')}</div>
+  ${dpiHtml(c, bed)}
   <h3 style="font-size:22px;margin:16px 0 4px">Cultivar e scalarità (${list.length})</h3>
   <p class="muted" style="margin:0 0 6px">Barra piena: periodo in cui le piantine sono in vendita, cioè la finestra di trapianto. Barra chiara: raccolta stimata, calcolata con il ciclo dichiarato o, se manca, con quello medio della specie.</p>
   <div class="gt"><div class="gr" style="border:0;padding:0"><div></div><div>${mo}</div></div>${rows}</div>
@@ -89,6 +126,8 @@ export function renderScheda() {
 export function renderPlants() {
   if ($('#pBedList')) renderBedPlants();
   const rows = S.plants.map(p => ({ p, t: tl(p) })).filter(x => x.t).sort((a, b) => a.t.field < b.t.field ? -1 : 1);
+  const bad = rotCheck();
+  $('#pRot').innerHTML = !S.plants.length ? '' : `<details class="dpi"${bad.length ? '' : ' hidden'}><summary><b>Rotazione secondo i disciplinari: ${bad.length} ${bad.length === 1 ? 'coltura' : 'colture'} da rivedere</b></summary><div><p class="muted" style="margin:0">Queste regole sono obbligatorie solo se aderisci alla produzione integrata certificata; altrimenti sono un buon consiglio contro malattie e nematodi.</p><ul style="margin:4px 0;padding-left:20px">${bad.slice(0, 60).map(({ p, w }) => `<li><b>Aiuola ${p.bed}</b>, ${esc(p.crop)} ${nice(p.date)}: ${w.map(esc).join(' ')}</li>`).join('')}</ul>${bad.length > 60 ? `<p class="muted">E altre ${bad.length - 60}.</p>` : ''}</div></details>${bad.length ? '' : '<p class="muted">Rotazione controllata con i disciplinari regionali: nessun problema nel piano.</p>'}`;
   $('#pTab').innerHTML = '<thead><tr><th>Aiuola</th><th>Coltura</th><th>Vivaio</th><th>In campo</th><th>Raccolta</th><th></th></tr></thead><tbody>' +
     (rows.length ? rows.map(x => `<tr><td>${x.p.bed}</td><td><span class="tag" style="background:${FAM[x.t.c.f][1]}">${esc(x.p.crop)}</span>${x.p.cv ? '<br>' + esc(x.p.cv) : ''}${x.p.n ? `<br><span class="muted">${num(x.p.n)} piante</span>` : ''}</td><td>${x.t.viv ? nice(x.t.viv) : ''}</td><td>${nice(x.t.field)}</td><td>${nice(x.t.hs)} → ${nice(x.t.he)}</td><td><button type="button" data-delp="${esc(x.p.id)}">Elimina</button></td></tr>`).join('') : '<tr><td colspan="6" class="muted">Nessuna coltura ancora. Aggiungine una qui sopra.</td></tr>') + '</tbody>';
 }
