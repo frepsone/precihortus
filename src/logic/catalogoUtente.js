@@ -3,7 +3,7 @@
 // che resta intatto qui sotto: "Ripristina" torna sempre ai valori di partenza.
 //
 // props.catalog = {
-//   crops: { [specie]: { f, m, v, g, w, file, dist, bot, note, q, waste, loss } },   // q = resa q/ha (pianura)
+//   crops: { [specie]: { f, m, v, g, w, file, dist, ali, bot, note, q, waste, loss } },   // q = resa q/ha (pianura)
 //   cv:    { [specie]: [[nome, descrizione, da, a, cicloMin, cicloMax], …] }         // come data/cultivar.js
 // }
 import { BOT, C, CROPS, PER } from '../data/catalogo.js';
@@ -47,7 +47,7 @@ export function applyCatalog() {
       if (!(RESE[n][0] > 0)) delete RESE[n];
     }
   }
-  refill(C, Object.fromEntries(CROPS.map(r => [r[0], { n: r[0], f: r[1], m: r[2], v: r[3], g: r[4], w: r[5], file: r[6], dist: r[7] }])));
+  refill(C, Object.fromEntries(CROPS.map(r => [r[0], { n: r[0], f: r[1], m: r[2], v: r[3], g: r[4], w: r[5], file: r[6], dist: r[7], ali: cat.crops?.[r[0]]?.ali ?? null }])));
   for (const [crop, list] of Object.entries(cat.cv || {})) if (C[crop]) CV[crop] = (CV[crop] || []).concat(list.map(x => [...x]));
   return true;
 }

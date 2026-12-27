@@ -3,7 +3,7 @@ import { BOT, C, CROPS, FAM, ORDER, PER } from '../data/catalogo.js';
 import { RESE } from '../data/rese.js';
 import { catalogOf, isBuiltin, original } from '../logic/catalogoUtente.js';
 import { MN, mtxt } from '../logic/date.js';
-import { cvOf } from '../logic/calendario.js';
+import { cvOf, dripOf } from '../logic/calendario.js';
 import { S, saveSite } from '../store.js';
 import { $, esc, num, status } from '../util.js';
 
@@ -27,11 +27,11 @@ function fillForm() {
   const isNew = cur === NEW, c = C[cur], o = isNew ? null : original(cur), mine = catalogOf().crops?.[cur];
   $('#ctNameW').hidden = !isNew;
   $('#ctName').required = isNew;
-  const v = isNew ? { f: 'leg', m: 'T', v: 30, g: 60, w: 30, file: 2, dist: 30, bot: '', note: '', q: '', waste: 10, loss: 10 }
-    : { f: c.f, m: c.m, v: c.v, g: c.g, w: c.w, file: c.file, dist: c.dist, bot: BOT[cur] || '', note: PER[cur] || '', q: RESE[cur]?.[0] ?? '', waste: RESE[cur]?.[3] ?? '', loss: RESE[cur]?.[4] ?? '' };
+  const v = isNew ? { f: 'leg', m: 'T', v: 30, g: 60, w: 30, file: 2, dist: 30, ali: '', bot: '', note: '', q: '', waste: 10, loss: 10 }
+    : { f: c.f, m: c.m, v: c.v, g: c.g, w: c.w, file: c.file, dist: c.dist, ali: c.ali ?? '', bot: BOT[cur] || '', note: PER[cur] || '', q: RESE[cur]?.[0] ?? '', waste: RESE[cur]?.[3] ?? '', loss: RESE[cur]?.[4] ?? '' };
   if (isNew) $('#ctName').value = '';
   $('#ctF').value = v.f; $('#ctM').value = v.m; $('#ctV').value = v.v; $('#ctG').value = v.g; $('#ctW').value = v.w;
-  $('#ctFile').value = v.file; $('#ctDist').value = v.dist; $('#ctBot').value = v.bot; $('#ctBot').placeholder = FAM[v.f][0]; $('#ctNote').value = v.note;
+  $('#ctAli').value = v.ali; $('#ctFile').value = v.file; aliHint(); $('#ctDist').value = v.dist; $('#ctBot').value = v.bot; $('#ctBot').placeholder = FAM[v.f][0]; $('#ctNote').value = v.note;
   $('#ctQ').value = v.q; $('#ctWaste').value = v.waste; $('#ctLoss').value = v.loss;
   $('#ctReset').hidden = isNew || !o || !mine;
   $('#ctDel').hidden = isNew || !!o;
@@ -43,6 +43,8 @@ function fillForm() {
     `<tr><td><b>${esc(x[0])}</b>${x[1] ? `<br><span class="muted">${esc(x[1])}</span>` : ''}</td><td>${x[2] != null ? esc(mtxt(x[2]) + ' → ' + mtxt(x[3])) : '—'}</td><td>${x[4] != null ? `${x[4]}${x[5] !== x[4] ? '–' + x[5] : ''} gg` : 'della specie'}</td><td><button type="button" data-cvdel="${i}">Elimina</button></td></tr>`).join('')}</tbody></table></div>`
     : isNew ? '<p class="muted">Salva prima la specie.</p>' : '<p class="muted">Nessuna cultivar aggiunta da te. Quelle del catalogo Orto Mio sono nella scheda della specie in Colture.</p>';
 }
+
+const aliHint = () => { $('#ctAli').placeholder = 'automatico: ' + dripOf({ file: +$('#ctFile').value }); };
 
 export function renderCatalogo() {
   if (document.activeElement?.closest('#catCard') && document.activeElement.tagName !== 'SUMMARY') return; // non disturbo chi sta scrivendo
@@ -56,7 +58,7 @@ function save(e) {
   if (isNew && (C[name] || !name)) { $('#ctName').setCustomValidity(name ? 'Questa specie c\'è già' : 'Scrivi il nome'); $('#ctName').reportValidity(); return; }
   $('#ctName').setCustomValidity('');
   const n = id => $(id).value === '' ? null : +$(id).value;
-  const o = { f: $('#ctF').value, m: $('#ctM').value, v: $('#ctM').value === 'T' ? n('#ctV') ?? 0 : 0, g: n('#ctG'), w: n('#ctW'), file: n('#ctFile'), dist: n('#ctDist'),
+  const o = { f: $('#ctF').value, m: $('#ctM').value, v: $('#ctM').value === 'T' ? n('#ctV') ?? 0 : 0, g: n('#ctG'), w: n('#ctW'), file: n('#ctFile'), dist: n('#ctDist'), ali: n('#ctAli'),
     bot: $('#ctBot').value.trim(), note: $('#ctNote').value.trim(), q: n('#ctQ'), waste: n('#ctWaste'), loss: n('#ctLoss') };
   // per le specie originali salvo solo quello che è diverso dall'originale
   const orig = original(name);
@@ -76,6 +78,7 @@ export function initCatalogo() {
   $('#cvTo').innerHTML = '<option value="">non so</option>' + months;
   $('#ctCrop').addEventListener('input', () => { cur = $('#ctCrop').value; fillForm(); });
   $('#ctM').addEventListener('input', () => { $('#ctV').disabled = $('#ctM').value === 'D'; });
+  $('#ctFile').addEventListener('input', aliHint);
   $('#ctForm').addEventListener('submit', save);
   $('#ctReset').addEventListener('click', () => {
     if (!confirm(`Torno ai valori originali di ${cur}? (le tue cultivar restano)`)) return;

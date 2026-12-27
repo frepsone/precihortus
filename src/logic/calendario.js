@@ -26,6 +26,13 @@ export function tl(p) {
 // Colture presenti in un'aiuola in una certa data
 export const activeOn = (bed, d) => S.plants.filter(p => +p.bed === bed).map(p => ({ p, t: tl(p) })).filter(x => x.t && x.t.field <= d && d <= x.t.he);
 
+// Ali gocciolanti: non si chiedono, si ricavano dalle file della coltura (1 fila = 1 ala, 2 o più file = 2 ali).
+// Se per una specie non va bene, si corregge nel catalogo colture (c.ali).
+export const dripOf = c => c.ali ?? (c.file > 1 ? 2 : 1);
+export const dripTxt = n => n === 1 ? '1 ala gocciolante' : `${n} ali gocciolanti`;
+// Ali di un'aiuola in un anno: quante ne servono alla coltura che ne vuole di più (0 = nessuna coltura)
+export const bedDrip = (bed, y) => Math.max(0, ...S.plants.filter(p => +p.bed === bed).map(tl).filter(t => t && t.field.slice(0, 4) <= String(y) && t.he.slice(0, 4) >= String(y)).map(t => dripOf(t.c)));
+
 // Lavorazioni: giorni rispetto alla data di semina/trapianto in campo (negativi = prima)
 const PAC = new Set(['Pomodoro', 'Peperone', 'Melanzana', 'Zucchina', 'Cetriolo', 'Zucca', 'Melone', 'Peperoncino', 'Anguria', 'Ocra', 'Batata']);
 const TUB = new Set(['Patata', 'Aglio']);
@@ -38,10 +45,11 @@ Fagiolino:[[20,'Leggera rincalzatura']],Pisello:[[12,'Posa di rete o rametti di 
 Carota:[[25,'Diradamento a 4-5 cm']],Verza:CAV,'Cavoletti di Bruxelles':[...CAV,[60,'Sfogliatura delle foglie basse']],Finocchio:[[25,'Rincalzatura per imbianchire']],'Mais dolce':[[25,'Rincalzatura']],Batata:[[30,'Sollevare i tralci per evitare radicazioni secondarie']],Cardo:[[120,'Legatura e imbianchimento']],Barbabietola:[[20,'Diradamento a 8-10 cm']],Bietola:[[20,'Diradamento']]};
 
 export function ops(c) {
+  const n = dripOf(c), ala = n ? 'Stesura di ' + dripTxt(n) : '', telo = PAC.has(c.n) ? 'telo pacciamante' : '';
   const o = [[-28, 'Lavorazione principale: decompattare senza rivoltare (grelinette o ripuntatore)'], [-21, 'Concimazione di fondo: distribuire e incorporare compost o letame maturo']];
-  if (c.m === 'T') { o.push([-7, 'Affinamento del letto (erpice o rastrello)'], [-2, 'Stesura ala gocciolante' + (PAC.has(c.n) ? ' e telo pacciamante' : '')]); }
+  if (c.m === 'T') { o.push([-7, 'Affinamento del letto (erpice o rastrello)']); if (ala || telo) o.push([-2, ala ? ala + (telo && ' e ' + telo) : 'Stesura ' + telo]); }
   else if (TUB.has(c.n)) { o.push([-7, 'Affinamento del letto'], [-1, 'Assolcatura per la messa a dimora']); }
-  else { o.push([-14, 'Falsa semina: preparare e irrigare il letto per far nascere le infestanti'], [-2, (c.n === 'Carota' ? 'Pirodiserbo o p' : 'P') + 'assaggio superficiale (2-3 cm) per eliminare le infestanti nate'], [-1, 'Stesura ala gocciolante']); }
+  else { o.push([-14, 'Falsa semina: preparare e irrigare il letto per far nascere le infestanti'], [-2, (c.n === 'Carota' ? 'Pirodiserbo o p' : 'P') + 'assaggio superficiale (2-3 cm) per eliminare le infestanti nate']); if (ala) o.push([-1, ala]); }
   if (!PAC.has(c.n)) o.push([c.m === 'T' ? 14 : 20, 'Sarchiatura'], [c.m === 'T' ? 30 : 40, 'Seconda sarchiatura']);
   (EXTRA[c.n] || []).forEach(x => o.push(x));
   return o.filter(x => x[0] < c.g).sort((a, b) => a[0] - b[0]);

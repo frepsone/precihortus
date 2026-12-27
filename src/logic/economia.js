@@ -15,7 +15,7 @@ import { CROP_P, DEF_FAL, DEF_QV, GEN_P, LAB_SRC, WHOLE_SRC, YIELD_SRC, labour }
 import { S, saveSite } from '../store.js';
 import { MN, pd, today } from './date.js';
 import { BL, bedArea, blockOf, lenOf, secOf } from './rotazione.js';
-import { tl } from './calendario.js';
+import { dripOf, tl } from './calendario.js';
 import { corridor, plantsOf, plantsPerBed, shareOf, zoneOf } from './produzione.js';
 import { doseOf, product } from './concimazione.js';
 import { cropOf } from './rese.js';
@@ -112,17 +112,17 @@ export function calc(p, ctx = {}) {
   const nt = need(v('nt'), 'nt'); cost.dif = nt ? nt * need(v('ct'), 'ct') * len : 0;
   const water = ctx.water?.[p.id] && t.he < today() ? ctx.water[p.id] / 1000 : need(v('mm'), 'mm') * m2 / 1000; // m³: a fine coltura quelli del Registro
   cost.acq = water * need(g('water'), 'water');
-  const y1 = x => Math.max(1, +v(x) || 1), cyc = ctx.cycles?.[p.bed] || 1;
-  // l'ala gocciolante resta nell'aiuola: si divide tra le colture dell'anno
-  const ala = need(g('ala'), 'ala') * need(g('alaN'), 'alaN'), alaY = need(g('alaY'), 'alaY');
-  cost.mat = ((v('telo') || 0) / y1('teloY') + (v('tut') || 0) / y1('tutY') + (v('rete') || 0) / y1('reteY')) * len + (alaY ? ala * lenOf(p.bed) / alaY / cyc : 0);
+  const y1 = x => Math.max(1, +v(x) || 1), n = dripOf(c), bed = ctx.drip?.[p.bed] || { max: n, sum: n };
+  // l'aiuola ha le ali della coltura che ne vuole di più; il costo si divide tra le colture dell'anno in proporzione alle ali di ognuna
+  const ala = n ? need(g('ala'), 'ala') * bed.max * n / bed.sum : 0, alaY = n ? need(g('alaY'), 'alaY') : 0;
+  cost.mat = ((v('telo') || 0) / y1('teloY') + (v('tut') || 0) / y1('tutY') + (v('rete') || 0) / y1('reteY')) * len + (alaY ? ala * lenOf(p.bed) / alaY : 0);
   const direct = cost.pia + cost.conc + cost.dif + cost.acq + cost.mat;
   // ore: la somma delle fasi, se ne hai scritta almeno una; altrimenti il totale
   const byPhase = PHASES.some(k => has(v(k)));
   const ph = byPhase ? { hp: (v('hp') || 0) * len, hs: (v('hs') || 0) * len, hc: (v('hc') || 0) * len, hr: (v('hr') || 0) * kgRaw, hv: (v('hv') || 0) * kg } : null;
   const hours = ph ? PHASES.reduce((a, k) => a + ph[k], 0) : need(v('h'), 'h') * len;
   const lab = hours * need(g('wage'), 'wage');
-  return { p, t, c, u: unitOf(p.crop, cv), m2, field, plants, kg, kgRaw, price, plv, cost, direct, hours, ph, lab, water, gm: plv - direct - lab, miss };
+  return { p, t, c, drip: n, u: unitOf(p.crop, cv), m2, field, plants, kg, kgRaw, price, plv, cost, direct, hours, ph, lab, water, gm: plv - direct - lab, miss };
 }
 
 const harvestYear = p => (t => t ? +t.hs.slice(0, 4) : null)(tl(p));
@@ -131,8 +131,8 @@ export const FIX = ['rent', 'amm', 'ass', 'gen'];
 
 export function budget(year, sc = 'm') {
   const plants = S.plants.filter(p => harvestYear(p) === +year && +p.bed >= 1 && +p.bed <= S.cfg.beds);
-  const ids = new Set(plants.map(p => p.id)), cycles = {}, water = {}, real = {}, byBed = {};
-  plants.forEach(p => { cycles[p.bed] = (cycles[p.bed] || 0) + 1; });
+  const ids = new Set(plants.map(p => p.id)), drip = {}, water = {}, real = {}, byBed = {};
+  plants.forEach(p => { const n = dripOf(C[p.crop]), o = drip[p.bed] ||= { max: 0, sum: 0 }; o.max = Math.max(o.max, n); o.sum += n; });
   let orphan = 0;
   for (const l of S.logs) {
     if (!['racc', 'vend', 'irr', 'fert'].includes(l.t)) continue;
@@ -142,12 +142,15 @@ export function budget(year, sc = 'm') {
     const r = real[id] || (real[id] = { kg: 0, eur: 0 });
     if (l.t === 'racc') r.kg += +l.q || 0; else if (l.t === 'vend') r.eur += +l.q || 0; else water[id] = (water[id] || 0) + (+l.q || 0);
   }
-  const ctx = { sc, cycles, water, g: {}, c: {} };
+  const ctx = { sc, drip, water, g: {}, c: {} };
   const rows = plants.map(p => calc(p, ctx)).filter(Boolean);
   const fixed = FIX.reduce((a, k) => a + (gen(k).v || 0), 0), m2t = rows.reduce((a, r) => a + r.m2, 0);
   rows.forEach(r => { r.fix = m2t ? fixed * r.m2 / m2t : 0; r.real = real[r.p.id] || { kg: 0, eur: 0 }; byBed[r.p.bed] = bedArea(r.p.bed); });
   const missG = FIX.filter(k => !has(gen(k).v));
-  return { year, sc, rows, fixed, missG, orphan, land: Object.values(byBed).reduce((a, x) => a + x, 0) };
+  // metri di ala da posare e aiuole per numero di ali
+  const ala = { m: 0, n: {} };
+  for (const b in drip) { ala.m += drip[b].max * lenOf(+b); ala.n[drip[b].max] = (ala.n[drip[b].max] || 0) + 1; }
+  return { year, sc, rows, fixed, missG, orphan, ala, land: Object.values(byBed).reduce((a, x) => a + x, 0) };
 }
 
 // Somma di più righe. land = m² di terreno (un'aiuola con due colture conta una volta sola)

@@ -7,7 +7,7 @@ import { $, esc, num, status, uid } from '../util.js';
 import { MD, MN, add, mtxt, nice, pd, today } from '../logic/date.js';
 import { BL, bedArea, blockOf, lenOf, mixed, rot, secOf } from '../logic/rotazione.js';
 import { areaLabel, loggable } from '../data/aree.js';
-import { cvOf, cvWin, hasCyc, ops, tl } from '../logic/calendario.js';
+import { cvOf, cvWin, hasCyc, ops, tl, dripOf, dripTxt } from '../logic/calendario.js';
 import { plantsPerBed } from '../logic/produzione.js';
 
 // Barra di un periodo sulla linea dei 12 mesi (a e b in giorni dell'anno; può scavalcare dicembre)
@@ -38,7 +38,7 @@ export function preview() {
   const v = cvOf(c.n, $('#pCv').value);
   const t = tl({ crop: c.n, cv: v ? v[0] : '', date: d });
   const plants = plantsPerBed(c, b);
-  let h = `${c.m === 'T' ? (c.v ? `Semina in vivaio ${nice(t.viv)} · ` : '') + `trapianto ${nice(d)}` : `Semina diretta ${nice(d)}`} · raccolta ${nice(t.hs)} → ${nice(t.he)} · ${c.file} file a ${c.dist} cm, circa ${num(plants)} ${c.dist <= 5 ? 'piante (densità da diradare)' : 'piante'} per aiuola.`;
+  let h = `${c.m === 'T' ? (c.v ? `Semina in vivaio ${nice(t.viv)} · ` : '') + `trapianto ${nice(d)}` : `Semina diretta ${nice(d)}`} · raccolta ${nice(t.hs)} → ${nice(t.he)} · ${c.file === 1 ? '1 fila' : c.file + ' file'} a ${c.dist} cm, ${dripTxt(dripOf(c))}, circa ${num(plants)} ${c.dist <= 5 ? 'piante (densità da diradare)' : 'piante'} per aiuola.`;
   if (v) {
     const w = cvWin(c, v), dy = MD[pd(d).getMonth()] + pd(d).getDate();
     h += `<br><b>${esc(v[0])}</b>: piantine Orto Mio ${v[2] != null ? 'da ' + mtxt(v[2]) + ' a ' + mtxt(v[3]) : '(finestra non indicata nel catalogo)'}${hasCyc(v) ? ' · ciclo ' + v[4] + (v[5] !== v[4] ? '–' + v[5] : '') + ' giorni' : ' · ciclo medio della specie'}.`;

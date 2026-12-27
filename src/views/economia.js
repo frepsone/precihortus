@@ -4,6 +4,7 @@ import { CROP_P, GEN_P, SCEN } from '../data/economia.js';
 import { cvOptions } from '../data/tipi.js';
 import { S, canEdit, siteName } from '../store.js';
 import { $, esc, num, status } from '../util.js';
+import { dripTxt } from '../logic/calendario.js';
 import { MN, nice, pd, today } from '../logic/date.js';
 import { BL, blockOf, lenOf, secOf, totalArea } from '../logic/rotazione.js';
 import { FIX, GROUPS, budget, ecoYears, gen, groupBy, isBio, par, perBed, refLen, setGen, setPar, sum, toCheck, unitOf, weeks } from '../logic/economia.js';
@@ -12,7 +13,7 @@ const f = { year: null, sc: 'm', by: 'crop' };
 let formKey = '', last = null;
 const eur = (x, d = 0) => (x < 0 ? '−' : '') + num(Math.abs(x), d) + ' €';
 const e2 = x => (x < 0 ? '−' : '') + Math.abs(x).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
-const MISS = { y: 'resa', pi: 'prezzo all\'ingrosso', pd: 'prezzo in vendita diretta', pp: 'prezzo delle piantine', seed: 'costo dei semi', conc: 'concimazione', nt: 'numero di trattamenti', ct: 'costo dei trattamenti', mm: 'acqua per m²', water: 'costo dell\'acqua', ala: 'ala gocciolante', alaN: 'ala gocciolante', alaY: 'ala gocciolante', h: 'ore', wage: 'costo della manodopera' };
+const MISS = { y: 'resa', pi: 'prezzo all\'ingrosso', pd: 'prezzo in vendita diretta', pp: 'prezzo delle piantine', seed: 'costo dei semi', conc: 'concimazione', nt: 'numero di trattamenti', ct: 'costo dei trattamenti', mm: 'acqua per m²', water: 'costo dell\'acqua', ala: 'ala gocciolante', alaY: 'ala gocciolante', h: 'ore', wage: 'costo della manodopera' };
 const missTxt = m => [...new Set([...m].map(k => MISS[k] || k))].join(', ');
 const qty = t => [t.kg ? num(t.kg) + ' kg' : '', t.pz ? num(t.pz) + ' pezzi' : ''].filter(Boolean).join(' + ') || '—';
 
@@ -60,6 +61,7 @@ function scenTab() {
   return `<div class="scroll"><table class="stack"><thead><tr><th>Scenario</th><th>PLV</th><th>Margine lordo</th><th>Margine netto</th></tr></thead><tbody>${s.map(([k, t, n]) => `<tr><td><b>${SCEN[k]}</b> <span class="muted">resa ${sg(g(k + 'Y'))}, prezzo ${sg(g(k + 'P'))}</span></td><td>${eur(t.plv)}</td><td>${eur(t.gm)}</td><td><b>${eur(n)}</b></td></tr>`).join('')}</tbody></table></div>`;
 }
 const costs = (b, t) => [['Piantine, semi e tuberi', t.cost.pia], ['Concimazione', t.cost.conc], ['Difesa', t.cost.dif], ['Acqua ed energia', t.cost.acq], ['Materiali', t.cost.mat], ['Manodopera', t.lab], ['Spese generali', b.fixed]];
+const alaTxt = b => `Ala gocciolante calcolata dal piano: <b>${num(b.ala.m)} m</b> (${Object.entries(b.ala.n).map(([n, k]) => `${k} ${k === 1 ? 'aiuola' : 'aiuole'} con ${dripTxt(+n)}`).join(', ')}).`;
 function checkTab(b) {
   const l = toCheck(b), m = l.filter(x => x.miss.length), d = l.filter(x => x.def.length);
   const li = (x, a) => `<li><b>${esc(x.l)}</b>${x.g ? ' (generale)' : `: ${esc(a.join(', '))}`}</li>`;
@@ -85,7 +87,7 @@ function renderOut() {
   ${det('sc', 'Scenari', scenTab(), 1)}
   ${det('ma', 'Margine lordo per coltura', bars(b.rows), 1)}
   ${det('ta', 'Tabella dei conti', `<div class="row"><div><label for="ecBy">Raggruppa per</label><select id="ecBy">${Object.entries(GROUPS).map(([k, [l]]) => `<option value="${k}"${k === f.by ? ' selected' : ''}>${l}</option>`).join('')}</select></div></div>` + table(b.rows, f.by))}
-  ${det('co', 'Dove vanno i costi', `<table class="mtab"><tbody>${costs(b, t).map(([l, v]) => `<tr><td>${l}</td><td>${eur(v)}</td></tr>`).join('')}</tbody></table>`)}
+  ${det('co', 'Dove vanno i costi', `<table class="mtab"><tbody>${costs(b, t).map(([l, v]) => `<tr><td>${l}</td><td>${eur(v)}</td></tr>`).join('')}</tbody></table><p class="muted" style="font-size:13px">${alaTxt(b)}</p>`)}
   ${det('wk', 'Ore e incassi per settimana', `<p style="margin:0 0 4px"><b>Ore di lavoro</b></p>${chart(ws, 'h', 'ore', 'ecH')}<p style="margin:0 0 4px"><b>Incassi</b></p>${chart(ws, 'e', '€', 'ecE')}<p class="muted" style="font-size:13px">Dove non hai scritto le ore per fase, il totale è distribuito in modo uniforme da 28 giorni prima dell'impianto alla fine della raccolta: la realtà ha più picchi.</p>`)}
   ${det('re', 'Preventivo e dati veri', `<p style="margin:0"><b>Per coltura</b></p>${realTab(b.rows, 'crop')}<p style="margin:8px 0 0"><b>Per aiuola</b></p>${realTab(b.rows, 'bed')}`)}
   ${det('ck', `Valori da verificare (${ck.d.length}) o mancanti (${ck.m.length})`, ck.html)}`;
@@ -138,10 +140,10 @@ export function renderEconomia() {
 /* ---------- Stampa e CSV ---------- */
 const n2 = x => x == null ? '' : String(Math.round(x * 100) / 100).replace('.', ',');
 export function csv(b) {
-  const h = ['Aiuola', 'Settore', 'Blocco', 'Lunghezza m', 'Coltura', 'Cultivar', 'In campo', 'Inizio raccolta', 'Fine raccolta', 'Piante', 'Quantità vendibile', 'Unità', 'Prezzo medio', 'PLV', 'Piantine e semi', 'Concimazione', 'Difesa', 'Acqua', 'Materiali', 'Costi diretti', 'Ore', 'Manodopera', 'Margine lordo', 'Quota spese generali', 'Margine netto', 'Raccolto vero kg', 'Incasso vero', 'Dati mancanti'];
+  const h = ['Aiuola', 'Settore', 'Blocco', 'Lunghezza m', 'Coltura', 'Cultivar', 'In campo', 'Inizio raccolta', 'Fine raccolta', 'Piante', 'Ali gocciolanti', 'Quantità vendibile', 'Unità', 'Prezzo medio', 'PLV', 'Piantine e semi', 'Concimazione', 'Difesa', 'Acqua', 'Materiali', 'Costi diretti', 'Ore', 'Manodopera', 'Margine lordo', 'Quota spese generali', 'Margine netto', 'Raccolto vero kg', 'Incasso vero', 'Dati mancanti'];
   // un testo che comincia con = + - @ verrebbe letto come formula dal foglio di calcolo
   const q = x => { let s = String(x ?? ''); if (/^[=+\-@\t]/.test(s) && !/^-?[\d,]+$/.test(s)) s = "'" + s; return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  return '\ufeff' + [h, ...b.rows.slice().sort((a, c) => a.p.bed - c.p.bed || (a.t.field < c.t.field ? -1 : 1)).map(r => [r.p.bed, secOf(r.p.bed), BL[blockOf(r.p.bed)], n2(lenOf(r.p.bed)), r.p.crop, r.p.cv || '', r.t.field, r.t.hs, r.t.he, r.plants, n2(r.kg), r.u, r.miss.has('pi') || r.miss.has('pd') ? '' : n2(r.price), n2(r.plv), n2(r.cost.pia), n2(r.cost.conc), n2(r.cost.dif), n2(r.cost.acq), n2(r.cost.mat), n2(r.direct), n2(r.hours), n2(r.lab), n2(r.gm), n2(r.fix), n2(r.gm - r.fix), n2(r.real.kg), n2(r.real.eur), missTxt(r.miss)])].map(r => r.map(q).join(';')).join('\r\n');
+  return '\ufeff' + [h, ...b.rows.slice().sort((a, c) => a.p.bed - c.p.bed || (a.t.field < c.t.field ? -1 : 1)).map(r => [r.p.bed, secOf(r.p.bed), BL[blockOf(r.p.bed)], n2(lenOf(r.p.bed)), r.p.crop, r.p.cv || '', r.t.field, r.t.hs, r.t.he, r.plants, r.drip, n2(r.kg), r.u, r.miss.has('pi') || r.miss.has('pd') ? '' : n2(r.price), n2(r.plv), n2(r.cost.pia), n2(r.cost.conc), n2(r.cost.dif), n2(r.cost.acq), n2(r.cost.mat), n2(r.direct), n2(r.hours), n2(r.lab), n2(r.gm), n2(r.fix), n2(r.gm - r.fix), n2(r.real.kg), n2(r.real.eur), missTxt(r.miss)])].map(r => r.map(q).join(';')).join('\r\n');
 }
 function saveCsv() {
   const a = document.createElement('a'), name = siteName(S.site).toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -153,7 +155,7 @@ export function report() {
   const { b, t, net, nt, ck, ws } = last, mm = {};
   ws.forEach(w => { const k = w.d.slice(0, 7); (mm[k] ||= { h: 0, e: 0 }).h += w.h; mm[k].e += w.e; });
   return `<h1>${esc(siteName(S.site))}: conto economico ${f.year}</h1><p>Preventivo, scenario ${SCEN[f.sc].toLowerCase()}. ${S.cfg.beds} aiuole, ${num(totalArea())} m² coltivati. Stampato il ${pd(today()).toLocaleDateString('it-IT')}.</p>${nt.map(x => `<p class="warnbox">${x}</p>`).join('')}
-  <table><tbody><tr><td>PLV (ricavi)</td><td>${eur(t.plv)}</td></tr>${costs(b, t).map(([l, v]) => `<tr><td>− ${l}</td><td>${eur(v)}</td></tr>`).join('')}<tr><td><b>Margine netto</b></td><td><b>${eur(net)}</b></td></tr><tr><td>Ore di lavoro</td><td>${num(t.hours)}</td></tr></tbody></table>
+  <table><tbody><tr><td>PLV (ricavi)</td><td>${eur(t.plv)}</td></tr>${costs(b, t).map(([l, v]) => `<tr><td>− ${l}</td><td>${eur(v)}</td></tr>`).join('')}<tr><td><b>Margine netto</b></td><td><b>${eur(net)}</b></td></tr><tr><td>Ore di lavoro</td><td>${num(t.hours)}</td></tr></tbody></table><p>${alaTxt(b)}</p>
   <h2>Scenari</h2>${scenTab()}<h2>Per coltura</h2>${table(b.rows, 'crop')}
   <h2>Ore e incassi per mese</h2><table><thead><tr><th>Mese</th><th>Ore</th><th>Incassi</th></tr></thead><tbody>${Object.entries(mm).map(([k, v]) => `<tr><td>${MN[+k.slice(5) - 1]} ${k.slice(0, 4)}</td><td>${num(v.h)}</td><td>${eur(v.e)}</td></tr>`).join('')}</tbody></table><p>Ogni settimana è contata nel mese del suo lunedì.</p>
   <h2>Valori mancanti o da verificare</h2>${ck.html}`;

@@ -11,7 +11,7 @@ import { S, removeFeature, removeFeatures, saveFeature, saveFeatures } from '../
 import { $, esc, num, uid } from '../util.js';
 import { nice, pd, today } from '../logic/date.js';
 import { BL, blockOf, lenOf, rot, secOf } from '../logic/rotazione.js';
-import { activeOn } from '../logic/calendario.js';
+import { activeOn, bedDrip, dripTxt } from '../logic/calendario.js';
 import { area, bedSeries, fillBeds, length, longestSide, longestSideAzimuth, pointInPolygon, toLonLat, toXY } from '../logic/geo.js';
 import { autoStep, contours, grid, stats } from '../logic/rilievo.js';
 import { DTM_CREDIT, areaSlope, aspectName, elevations, fieldSlope, lineProfile, pointElevation, slopeFactor } from '../logic/dtm.js';
@@ -84,8 +84,9 @@ const slopeOf = f => (f.props?.slope != null ? +f.props.slope : f.kind === 'bed'
 const bedLen = f => +f.props?.len || longestSide(f.geom);
 // lunghezza vera dell'aiuola: con la pendenza lungo il lato lungo (dal DTM) o, se manca, con la pendenza intera
 const bedLenReal = f => bedLen(f) * slopeFactor(f.props?.slopeLen ?? slopeOf(f));
-const dripOfBed = f => (+f.props?.drip || 0) * bedLen(f);
-const dripOfBedReal = f => (+f.props?.drip || 0) * bedLenReal(f);
+// ali ricavate dalle colture del piano nell'anno della data scelta
+const dripN = f => (+f.props?.bed ? bedDrip(+f.props.bed, +dateOf().slice(0, 4)) : 0);
+const dripOfBedReal = f => dripN(f) * bedLenReal(f);
 const areaReal = f => area(f.geom) * slopeFactor(slopeOf(f));
 const lineReal = f => (f.props?.len3d ? +f.props.len3d : length(f.geom) * slopeFactor(slopeOf(f)));
 function measureText(f) {
@@ -388,7 +389,7 @@ function onCreate(e) {
   const { geom, diameter } = geomOf(e.layer);
   map.removeLayer(e.layer); // lo ridisegno io con lo stile giusto
   const props = {};
-  if (kind === 'bed') { props.bed = nextBedNumber(); props.drip = 2; }
+  if (kind === 'bed') { props.bed = nextBedNumber(); }
   if (kind === 'tree') props.diameter = diameter || 4;
   const f = { id: 'm_' + uid(), kind, name: '', geom, props };
   selected = f.id;
@@ -444,7 +445,7 @@ function renderInfo() {
   box.hidden = false;
   const k = KINDS[f.kind];
   let h = `<h2 style="font-size:26px">${esc(k.label)}${f.kind === 'bed' && f.props?.bed ? ' ' + f.props.bed : ''}${f.name ? ' · ' + esc(f.name) : ''}</h2>
-  <p class="muted">${measureText(f)}${f.kind === 'bed' ? ` · lunga ${num(bedLen(f), 1)} m · ${num(dripOfBedReal(f), 1)} m di ala gocciolante${slopeOf(f) ? ' (lungo la pendenza)' : ''}` : ''}</p>
+  <p class="muted">${measureText(f)}${f.kind === 'bed' ? ` · lunga ${num(bedLen(f), 1)} m · ${dripN(f) ? `${dripTxt(dripN(f))} nel ${dateOf().slice(0, 4)}, dal piano: ${num(dripOfBedReal(f), 1)} m${slopeOf(f) ? ' (lungo la pendenza)' : ''}` : `nessuna ala gocciolante nel ${dateOf().slice(0, 4)}: non ha colture nel piano`}` : ''}</p>
   ${slopeText(f) ? `<p class="muted" style="margin-top:-6px">${slopeText(f)}</p>` : ''}`;
   if (ROWS.has(f.kind) && +f.props?.rowGap > 0) {
     const A = areaReal(f), rows = A / +f.props.rowGap;
@@ -460,8 +461,7 @@ function renderInfo() {
   }
   h += `<form id="fForm" class="row" style="margin-top:8px">
     <div><label for="fName">Nome (facoltativo)</label><input id="fName" value="${esc(f.name)}"></div>`;
-  if (f.kind === 'bed') h += `<div><label for="fBed">Numero nel piano</label><input type="number" id="fBed" min="0" max="300" value="${+f.props?.bed || 0}"></div>
-    <div><label for="fDrip">Ali gocciolanti</label><input type="number" id="fDrip" min="0" max="10" value="${+f.props?.drip || 0}"></div>`;
+  if (f.kind === 'bed') h += `<div><label for="fBed">Numero nel piano</label><input type="number" id="fBed" min="0" max="300" value="${+f.props?.bed || 0}"></div>`;
   if (f.kind === 'tree') h += `<div><label for="fDia">Diametro chioma (m)</label><input type="number" id="fDia" min="0.5" step="0.5" value="${+f.props?.diameter || 4}"></div>`;
   if (f.kind === 'field' || f.kind === 'meadow') h += `<div><label for="fCrop">Coltura</label><input id="fCrop" value="${esc(f.props?.crop || '')}" placeholder="${f.kind === 'field' ? 'es. frumento tenero' : 'es. medica, prato stabile'}"></div>`;
   if (ROWS.has(f.kind)) h += `<div><label for="fCrop">Specie e varietà</label><input id="fCrop" value="${esc(f.props?.crop || '')}" placeholder="${f.kind === 'vineyard' ? 'es. Lambrusco Grasparossa' : 'es. ciliegio, susino'}"></div>
@@ -487,7 +487,7 @@ function renderInfo() {
   $('#fForm').addEventListener('submit', e => {
     e.preventDefault();
     const props = { ...f.props };
-    if (f.kind === 'bed') { props.bed = Math.max(0, +$('#fBed').value | 0); props.drip = Math.max(0, +$('#fDrip').value || 0); }
+    if (f.kind === 'bed') { props.bed = Math.max(0, +$('#fBed').value | 0); }
     if (f.kind === 'tree') props.diameter = Math.max(.5, +$('#fDia').value || 4);
     if ($('#fCrop')) props.crop = $('#fCrop').value.trim();
     if ($('#fRow')) { props.rowGap = +$('#fRow').value || null; props.plantGap = +$('#fPlant').value || null; }
@@ -627,7 +627,7 @@ function renderFigs() {
   <div class="fig"><b>${beds.length}</b><span>aiuole sulla mappa · ${num(sumA(beds))} m²${real(beds)}</span></div>
   <div class="fig"><b>${num(sumA(of('path')))} m²</b><span>camminamenti</span></div>
   <div class="fig"><b>${num(sumLR(of('hedge')))} m</b><span>di siepe${sloped ? ' (sul terreno)' : ''}</span></div>
-  <div class="fig"><b>${num(dripBeds + dripLines)} m</b><span>ala gocciolante (${num(dripBeds)} nelle aiuole + ${num(dripLines)} disegnati)${sloped ? ', lungo la pendenza' : ''}</span></div>
+  <div class="fig"><b>${num(dripBeds + dripLines)} m</b><span>ala gocciolante (${num(dripBeds)} nelle aiuole, dal piano ${dateOf().slice(0, 4)} + ${num(dripLines)} disegnati)${sloped ? ', lungo la pendenza' : ''}</span></div>
   <div class="fig"><b>${of('tree').length}</b><span>alberi</span></div>
   <div class="fig"><b>${num(sumA(of('structure')))} m²</b><span>strutture</span></div>`;
 }
@@ -667,13 +667,13 @@ function seriesParams() {
   return {
     n: Math.max(1, Math.min(300, +$('#sN').value | 0)), width: Math.max(.1, +$('#sW').value || .75), length: Math.max(.5, +$('#sL').value || 10),
     corridor: Math.max(0, +$('#sC').value || 0), angle: ((+$('#sA').value || 0) % 360 + 360) % 360,
-    first: Math.max(1, +$('#sFirst').value | 0), drip: Math.max(0, +$('#sDrip').value || 0), sectors: $('#sSec').checked,
+    first: Math.max(1, +$('#sFirst').value | 0), sectors: $('#sSec').checked,
   };
 }
 function buildSeries() {
   const p = seriesParams();
   const { beds, span } = bedSeries({ origin: gen.origin, ...p });
-  const feats = beds.map((ring, i) => ({ id: 'm_' + uid() + i, kind: 'bed', name: '', geom: { type: 'Polygon', coordinates: [ring] }, props: { bed: p.first + i, len: p.length, wid: p.width, drip: p.drip } }));
+  const feats = beds.map((ring, i) => ({ id: 'm_' + uid() + i, kind: 'bed', name: '', geom: { type: 'Polygon', coordinates: [ring] }, props: { bed: p.first + i, len: p.length, wid: p.width } }));
   if (p.sectors) {
     // un settore ogni 5 aiuole, allineato ai settori del piano (aiuole 1-5, 6-10…)
     let i = 0;
@@ -720,7 +720,7 @@ function openFill(id) {
   closeSeries(); closeGroup(); stopModes();
   if (fill) closeFill();
   fill = { id, preview: L.featureGroup().addTo(map) };
-  $('#fW').value = S.cfg.wid; $('#fC').value = S.cfg.cor; $('#fDrip').value = 2;
+  $('#fW').value = S.cfg.wid; $('#fC').value = S.cfg.cor;
   $('#fFirst').value = nextBedNumber() || 1;
   $('#fA').value = Math.round(longestSideAzimuth(f.geom) ?? 0) % 180;
   $('#fZone').value = f.kind === 'plot' && f.name ? f.name : '';
@@ -742,14 +742,14 @@ function fillParams() {
   return {
     width: Math.max(.1, n('#fW', .75)), corridor: n('#fC', S.cfg.cor), margin: n('#fM', .5),
     angle: ((+$('#fA').value || 0) % 360 + 360) % 360, maxLen: n('#fMax', 0), cross: n('#fX', 1), minLen: Math.max(.5, n('#fMin', 2)),
-    first: Math.max(1, +$('#fFirst').value | 0), drip: n('#fDrip', 2), zone: $('#fZone').value.trim(),
+    first: Math.max(1, +$('#fFirst').value | 0), zone: $('#fZone').value.trim(),
   };
 }
 function buildFill() {
   const f = featById(fill.id), p = fillParams();
   const res = f ? fillBeds(f.geom, p) : [];
   return { p, f, beds: res.map((x, i) => ({ id: 'm_' + uid() + i, kind: 'bed', name: '', geom: { type: 'Polygon', coordinates: [x.ring] },
-    props: { bed: p.first + i, len: Math.round(x.len * 100) / 100, wid: p.width, drip: p.drip, ...(p.zone ? { zone: p.zone } : {}) } })) };
+    props: { bed: p.first + i, len: Math.round(x.len * 100) / 100, wid: p.width, ...(p.zone ? { zone: p.zone } : {}) } })) };
 }
 function previewFill() {
   if (!fill) return;
@@ -762,7 +762,7 @@ function previewFill() {
   const L0 = beds.map(b => b.props.len), last = p.first + beds.length - 1;
   const used = new Set(S.features.filter(x => x.kind === 'bed').map(x => +x.props?.bed));
   const dup = beds.map(b => b.props.bed).filter(b => used.has(b));
-  $('#fMsg').innerHTML = `<b>${beds.length} aiuole</b> (n. ${p.first}–${last}), lunghe da ${num(Math.min(...L0), 1)} a ${num(Math.max(...L0), 1)} m · ${num(A)} m² coltivati su ${num(tot)} m² del perimetro (${num(A / tot * 100)}%) · ${num(L0.reduce((s, l) => s + l, 0) * p.drip)} m di ala gocciolante.`
+  $('#fMsg').innerHTML = `<b>${beds.length} aiuole</b> (n. ${p.first}–${last}), lunghe da ${num(Math.min(...L0), 1)} a ${num(Math.max(...L0), 1)} m · ${num(A)} m² coltivati su ${num(tot)} m² del perimetro (${num(A / tot * 100)}%). L'ala gocciolante si calcola dalle colture del piano.`
     + (last > S.cfg.beds ? ` <span class="warn">Il piano ha solo ${S.cfg.beds} aiuole: aumenta il numero in Impostazioni (almeno ${last}).</span>` : '')
     + (dup.length ? ` <span class="warn">Sulla mappa ci sono già le aiuole ${compactNums(dup)}.</span>` : '');
 }
@@ -862,7 +862,7 @@ function addBedAt(sr, side) {
 
 /* ---------- Modifica in gruppo delle aiuole ---------- */
 // Tocchi le aiuole per sceglierle (o le scegli per numero), poi cambi tutte insieme:
-// dati (ali, pendenza), numerazione, forma e misure, posizione e rotazione, eliminazione.
+// dati (pendenza), numerazione, forma e misure, posizione e rotazione, eliminazione.
 let grp = null; // { ids: Set, placing: bool }
 const grpBeds = () => S.features.filter(f => grp?.ids.has(f.id) && f.kind === 'bed' && f.geom.type === 'Polygon');
 
@@ -935,7 +935,7 @@ function renderGroup() {
   $('#gC').value = +g.corridor.toFixed(2); $('#gA').value = g.angle;
   $('#gFirst').value = nums[0] || nextBedNumber() || 1;
   $('#gDx').value = ''; $('#gDy').value = ''; $('#gRot').value = '';
-  $('#gDrip').value = ''; $('#gSlope').value = '';
+  $('#gSlope').value = '';
   $('#gMsg').textContent = '';
 }
 const compactNums = a => {
@@ -950,14 +950,13 @@ function groupDone(msg, list) {
   $('#gMsg').innerHTML = msg;
 }
 
-// Dati: ali gocciolanti e pendenza uguali per tutte (vuoto = non cambiare)
+// Dati: pendenza uguale per tutte
 function applyData() {
-  const dr = $('#gDrip').value, sl = $('#gSlope').value;
-  if (dr === '' && sl === '') { $('#gMsg').textContent = 'Scrivi almeno un valore da cambiare.'; return; }
+  const sl = $('#gSlope').value;
+  if (sl === '') { $('#gMsg').textContent = 'Scrivi la pendenza.'; return; }
   const list = grpBeds().map(f => {
     const props = { ...f.props };
-    if (dr !== '') props.drip = Math.max(0, +dr);
-    if (sl !== '') { props.slope = Math.max(0, +sl); for (const k of ['aspect', 'slopeMax', 'slopeLen', 'len3d', 'src']) delete props[k]; }
+    props.slope = Math.max(0, +sl); for (const k of ['aspect', 'slopeMax', 'slopeLen', 'len3d', 'src']) delete props[k];
     return { ...f, props };
   });
   groupDone(`Cambiate ${list.length} aiuole.`, list);
@@ -1212,7 +1211,7 @@ function savePending(e) {
   }
   const props = { acc: pending.acc, gps: true };
   if (kind === 'tree') props.diameter = Math.max(.5, +$('#gpsDia').value || 4);
-  if (kind === 'bed') { props.bed = nextBedNumber(); props.drip = 2; }
+  if (kind === 'bed') { props.bed = nextBedNumber(); }
   const f = { id: 'm_' + uid(), kind, name: $('#gpsName').value.trim(), geom, props };
   pending = null;
   $('#gpsSave').hidden = true;
@@ -1270,7 +1269,7 @@ export function showMappa() {
     $('#mapClean').addEventListener('click', cleanSectors);
     $('#fClose').addEventListener('click', closeFill);
     $('#fCreate').addEventListener('click', createFill);
-    ['#fW', '#fC', '#fM', '#fA', '#fMax', '#fX', '#fMin', '#fFirst', '#fDrip'].forEach(x => $(x).addEventListener('input', previewFill));
+    ['#fW', '#fC', '#fM', '#fA', '#fMax', '#fX', '#fMin', '#fFirst'].forEach(x => $(x).addEventListener('input', previewFill));
     $('#mapSearch').addEventListener('submit', searchPlace);
     $('#mapSeriesBtn').addEventListener('click', openSeries);
     initGroup();
@@ -1278,7 +1277,7 @@ export function showMappa() {
     $('#sClose').addEventListener('click', closeSeries);
     $('#sCreate').addEventListener('click', createSeries);
     $('#sFirst').addEventListener('input', () => { if (+$('#sFirst').value > 0) $('#sL').value = lenOf(+$('#sFirst').value); });
-    ['#sN', '#sW', '#sL', '#sC', '#sA', '#sFirst', '#sDrip', '#sSec'].forEach(s => $(s).addEventListener('input', previewSeries));
+    ['#sN', '#sW', '#sL', '#sC', '#sA', '#sFirst', '#sSec'].forEach(s => $(s).addEventListener('input', previewSeries));
     initMap();
     initGps();
   } else {
