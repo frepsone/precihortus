@@ -320,8 +320,9 @@
 </section>
 
 <section id="impostazioni">
-  <div class="card">
-    <h2 style="font-size:28px">Account</h2>
+  <div class="row" style="justify-content:flex-end"><button type="button" id="foldAll" style="flex:0 0 auto">Chiudi tutte</button></div>
+  <details class="card fold" id="accCard" open>
+    <summary><h2 style="font-size:28px">Account</h2></summary>
     <div id="accOff" hidden><p class="muted">Sincronizzazione online non ancora configurata: i dati restano su questo dispositivo.</p></div>
     <form id="accOut" class="row" style="margin-top:10px" hidden>
       <p class="muted" style="flex-basis:100%;margin:0">Accedi per avere gli stessi dati sul telefono e sul computer. Non serve una password: ti mandiamo un link via email.</p>
@@ -338,9 +339,9 @@
       <div class="row"><button type="button" id="accSync">Sincronizza ora</button><button type="button" id="accOutBtn">Esci</button></div>
     </div>
     <p id="accMsg" class="muted"></p>
-  </div>
-  <div class="card" id="instCard">
-    <h2 style="font-size:28px">Installa sul telefono</h2>
+  </details>
+  <details class="card fold" id="instCard" open>
+    <summary><h2 style="font-size:28px">Installa sul telefono</h2></summary>
     <p id="instDone" class="muted" hidden>Stai già usando l'app installata. 👍</p>
     <div id="instHow">
       <p class="muted" style="margin:6px 0">Installata, l'app ha la sua icona, si apre a schermo intero e funziona anche senza rete (la mappa solo nelle zone che hai già guardato).</p>
@@ -348,14 +349,9 @@
       <p style="margin:6px 0"><b>iPhone (Safari):</b> tocca il pulsante Condividi (il quadrato con la freccia), poi <b>Aggiungi alla schermata Home</b>. Sull'app installata accedi con il <b>codice</b> dell'email, non con il link.</p>
       <p style="margin:6px 0"><b>Android (Chrome):</b> tocca ⋮ in alto a destra, poi <b>Installa app</b> (o <b>Aggiungi a schermata Home</b>).</p>
     </div>
-  </div>
-  <div class="card" id="rotCard">
-    <h2 style="font-size:28px">Rotazione a 5 blocchi</h2>
-    <p class="muted">Ogni anno ogni blocco passa alla famiglia successiva: solanacee → cucurbitacee → brassicacee → radici e bulbi → leguminose e foglia → di nuovo solanacee. Così la stessa famiglia torna sullo stesso terreno solo dopo 5 anni. I blocchi sono intercalati: l'aiuola 1 è nel blocco A, la 2 nel B e così via, quindi due aiuole vicine non hanno mai la stessa famiglia. Le colture perenni (fragola, carciofo, asparago) vanno in un'area a parte.</p>
-    <div class="scroll"><table id="rotTab"></table></div>
-  </div>
-  <div class="card" id="catCard">
-    <h2 style="font-size:28px">Catalogo colture</h2>
+  </details>
+  <details class="card fold" id="catCard" open>
+    <summary><h2 style="font-size:28px">Catalogo colture</h2></summary>
     <p class="muted" style="margin:4px 0 8px">Correggi i dati di una specie (tempi, sesto d'impianto, resa), aggiungi specie nuove e le tue cultivar. Le modifiche valgono per il terreno scelto in alto; i valori originali restano e puoi tornarci quando vuoi.</p>
     <div class="row"><div><label for="ctCrop">Specie</label><select id="ctCrop"></select></div></div>
     <form id="ctForm" class="row" autocomplete="off" style="margin-top:8px">
@@ -387,9 +383,9 @@
       <div style="flex:0 0 auto;align-self:end"><button type="submit">Aggiungi cultivar</button></div>
     </form>
     <p class="muted" style="font-size:13px">Senza ciclo la cultivar usa quello della specie. Le nuove specie non hanno una scheda di concimazione regionale né un prezzo di riferimento: il prezzo lo metti in Produzione.</p>
-  </div>
-  <div class="card" id="sitesCard">
-    <h2 style="font-size:28px">Terreni</h2>
+  </details>
+  <details class="card fold" id="sitesCard" open>
+    <summary><h2 style="font-size:28px">Terreni</h2></summary>
     <p class="muted">Ogni terreno ha la sua mappa, il suo piano delle aiuole e il suo registro. Quello che vedi nelle altre schede è il terreno scelto in alto.</p>
     <div id="sitesList"></div>
     <form id="siteNew" class="row" style="margin-top:10px">
@@ -398,9 +394,9 @@
       <div style="flex:0 0 auto"><button class="pri" type="submit">Aggiungi</button></div>
     </form>
     <div id="siteTpl"></div>
-  </div>
-  <div class="card" id="cfgCard">
-    <h2 style="font-size:28px">Il tuo campo · <span id="cSite"></span></h2>
+  </details>
+  <details class="card fold" id="cfgCard" open>
+    <summary><h2 style="font-size:28px">Il tuo campo · <span id="cSite"></span></h2></summary>
     <form id="cForm" class="row" style="margin-top:10px">
       <div style="flex-basis:100%"><b>Aiuole</b> <span class="muted">numerate in quest'ordine, una riga per ogni lunghezza (o campo), sempre a multipli di 5</span>
         <div id="cTypes"></div>
@@ -413,16 +409,21 @@
       <div style="flex:0 0 auto"><button class="pri" type="submit">Salva</button></div>
     </form>
     <p class="muted" id="cInfo"></p>
-  </div>
-  <div class="card">
-    <h2 style="font-size:28px">Backup</h2>
+  </details>
+  <details class="card fold" id="backCard" open>
+    <summary><h2 style="font-size:28px">Backup</h2></summary>
     <p class="muted">Copia tutti i dati (di tutti i terreni) come testo da conservare, oppure incolla un backup per ripristinarlo. Vanno bene anche i backup dell'app fatta in Claude: quello con più terreni sostituisce piano e registro dei terreni che contiene. Un backup della vecchia app o di un solo terreno sostituisce solo il terreno scelto in alto.</p>
     <div class="row"><button type="button" id="bCopy">Copia backup</button><button type="button" id="bLocal" hidden>Carica online i dati di questo dispositivo</button></div>
     <label for="bIn" style="margin-top:12px">Incolla qui un backup</label>
     <textarea id="bIn" rows="4"></textarea>
     <div class="row" style="margin-top:8px"><button type="button" id="bImp">Ripristina dal backup</button></div>
     <p id="bMsg" class="muted"></p>
-  </div>
+  </details>
+  <details class="card fold" id="rotCard" open>
+    <summary><h2 style="font-size:28px">Rotazione a 5 blocchi</h2></summary>
+    <p class="muted">Ogni anno ogni blocco passa alla famiglia successiva: solanacee → cucurbitacee → brassicacee → radici e bulbi → leguminose e foglia → di nuovo solanacee. Così la stessa famiglia torna sullo stesso terreno solo dopo 5 anni. I blocchi sono intercalati: l'aiuola 1 è nel blocco A, la 2 nel B e così via, quindi due aiuole vicine non hanno mai la stessa famiglia. Le colture perenni (fragola, carciofo, asparago) vanno in un'area a parte.</p>
+    <div class="scroll"><table id="rotTab"></table></div>
+  </details>
 </section>
 </main>
 <script type="module" src="/src/main.js"></script>

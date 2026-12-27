@@ -99,7 +99,34 @@ export function renderAccount() {
   $('#bLocal').hidden = !needsUpload();
 }
 
+/* ---------- Riquadri richiudibili ---------- */
+// Quali sono chiusi lo ricorda il dispositivo
+const FOLD = 'precihortus-riquadri';
+const folds = () => [...document.querySelectorAll('#impostazioni .fold')];
+function foldLabel() { $('#foldAll').textContent = folds().some(d => d.open) ? 'Chiudi tutte' : 'Apri tutte'; }
+// Apre un riquadro (se era chiuso) e lo porta sullo schermo
+export function openFold(id) {
+  $(id).open = true;
+  requestAnimationFrame(() => $(id).scrollIntoView({ behavior: 'smooth' }));
+}
+function initFolds() {
+  let shut = [];
+  try { shut = JSON.parse(localStorage.getItem(FOLD)) || []; } catch (e) { /* tutti aperti */ }
+  folds().forEach(d => {
+    d.open = !shut.includes(d.id);
+    d.addEventListener('toggle', () => {
+      foldLabel();
+      try { localStorage.setItem(FOLD, JSON.stringify(folds().filter(x => !x.open).map(x => x.id))); } catch (e) { /* pazienza */ }
+    });
+  });
+  $('#foldAll').addEventListener('click', () => { const o = !folds().some(d => d.open); folds().forEach(d => { d.open = o; }); });
+  foldLabel();
+  // "Accedi" nell'avviso in alto porta al riquadro Account
+  $('#syncBar').addEventListener('click', e => { if (e.target.closest('a[href="#impostazioni"]')) setTimeout(() => openFold('#accCard'), 0); });
+}
+
 export function initImpostazioni() {
+  initFolds();
   $('#cForm').addEventListener('submit', e => {
     e.preventDefault();
     const sl = $('#cSlope').value === '' ? null : Math.max(0, +$('#cSlope').value);
@@ -122,7 +149,7 @@ export function initImpostazioni() {
       setSite(id); fillForm(conf); dirty = true;
       showInfo(conf, 'Misure del modello scritte qui sopra ma non ancora salvate: controllale e premi Salva.');
     }
-    $('#cfgCard').scrollIntoView({ behavior: 'smooth' });
+    openFold('#cfgCard');
   });
 
   /* ---------- Terreni ---------- */
@@ -130,8 +157,7 @@ export function initImpostazioni() {
     if (e.target.value === '+') {
       e.target.value = S.site;
       location.hash = 'impostazioni';
-      $('#sitesCard').scrollIntoView({ behavior: 'smooth' });
-      $('#snName').focus();
+      setTimeout(() => { openFold('#sitesCard'); $('#snName').focus({ preventScroll: true }); }, 0);
       return;
     }
     setSite(e.target.value);

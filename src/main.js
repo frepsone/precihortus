@@ -73,7 +73,7 @@ initRegistro();
 initImpostazioni();
 // Se il link di accesso nell'email era scaduto, lo dico e apro Impostazioni
 const err = linkError();
-if (err) { location.hash = 'impostazioni'; $('#accMsg').textContent = err; }
+if (err) { location.hash = 'impostazioni'; $('#accCard').open = true; $('#accMsg').textContent = err; }
 
 // Striscia di avviso in alto (modifiche non sincronizzate, terreno in sola lettura)
 function showBar() {

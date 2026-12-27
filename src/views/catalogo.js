@@ -45,7 +45,7 @@ function fillForm() {
 }
 
 export function renderCatalogo() {
-  if (document.activeElement?.closest('#catCard')) return; // non disturbo chi sta scrivendo
+  if (document.activeElement?.closest('#catCard') && document.activeElement.tagName !== 'SUMMARY') return; // non disturbo chi sta scrivendo
   fillSelect(); fillForm();
   $('#ctBotL').innerHTML = [...new Set(Object.values(BOT))].sort().map(b => `<option value="${esc(b)}">`).join('');
 }
