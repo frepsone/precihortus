@@ -18,6 +18,7 @@ import { initRese, renderRese } from './views/rese.js';
 import { initConcimazione, renderConcimazione } from './views/concimazione.js';
 import { initCatalogo, renderCatalogo } from './views/catalogo.js';
 import { initBozza, renderBozza } from './views/bozza.js';
+import { initEconomia, renderEconomia } from './views/economia.js';
 import { initMeteo, renderMeteo } from './views/meteo.js';
 import { applyCatalog } from './logic/catalogoUtente.js';
 import { fillCrops } from './views/colture.js';
@@ -36,7 +37,7 @@ new MutationObserver(() => {
 }).observe(document, { childList: true, subtree: true });
 
 // Navigazione tra le schede con l'indirizzo (#campo, #colture, …)
-const VIEWS = ['campo', 'mappa', 'colture', 'calendario', 'registro', 'produzione', 'concimazione', 'impostazioni'];
+const VIEWS = ['campo', 'mappa', 'colture', 'calendario', 'registro', 'produzione', 'concimazione', 'economia', 'impostazioni'];
 // La mappa (Leaflet) è pesante: la carico solo la prima volta che serve.
 let mapMod = null, current = null;
 function route() {
@@ -45,6 +46,7 @@ function route() {
   current = v;
   VIEWS.forEach(x => $('#' + x).classList.toggle('on', x === v));
   document.querySelectorAll('#nav a').forEach(a => a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + v));
+  if (v === 'economia') renderEconomia();
   if (v === 'mappa') {
     if (mapMod) mapMod.showMappa();
     else import('./views/mappa.js').then(m => { mapMod = m; if (current === 'mappa') m.showMappa(); })
@@ -54,7 +56,7 @@ function route() {
 addEventListener('hashchange', route);
 
 // Catalogo del terreno (specie e cultivar modificate da te): se è cambiato rifaccio gli elenchi delle specie
-function renderAll() { if (applyCatalog()) { fillCrops(); fillCropSel(); } renderScheda(); opts(); renderCampo(); renderRot(); renderPlants(); renderBozza(); renderCal(); renderLog(); fillCfg(); preview(); renderAccount(); renderProduzione(); renderRese(); renderConcimazione(); renderCatalogo(); renderMeteo(); mapMod?.renderMappa(); }
+function renderAll() { if (applyCatalog()) { fillCrops(); fillCropSel(); } renderScheda(); opts(); renderCampo(); renderRot(); renderPlants(); renderBozza(); renderCal(); renderLog(); fillCfg(); preview(); renderAccount(); renderProduzione(); renderRese(); renderConcimazione(); renderEconomia(); renderCatalogo(); renderMeteo(); mapMod?.renderMappa(); }
 onRender(() => { renderAll(); showBar(); });
 
 // Prima carico i dati dal dispositivo, poi disegno tutto
@@ -71,6 +73,7 @@ initConcimazione();
 initCatalogo();
 initMeteo();
 initBozza();
+initEconomia();
 initRegistro();
 initImpostazioni();
 // Se il link di accesso nell'email era scaduto, lo dico e apro Impostazioni

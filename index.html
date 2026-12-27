@@ -20,7 +20,7 @@
     <h1>PreciHortus</h1>
     <div class="sitebar"><label for="siteSel">Terreno</label><select id="siteSel"></select></div>
     <nav id="nav">
-      <a href="#campo">Campo</a><a href="#mappa">Mappa</a><a href="#colture">Colture</a><a href="#calendario">Calendario</a><a href="#registro">Registro</a><a href="#produzione">Produzione</a><a href="#concimazione">Concimazione</a><a href="#impostazioni">Impostazioni</a>
+      <a href="#campo">Campo</a><a href="#mappa">Mappa</a><a href="#colture">Colture</a><a href="#calendario">Calendario</a><a href="#registro">Registro</a><a href="#produzione">Produzione</a><a href="#concimazione">Concimazione</a><a href="#economia">Economia</a><a href="#impostazioni">Impostazioni</a>
     </nav>
   </div>
 </header>
@@ -329,6 +329,23 @@
   </div>
 </section>
 
+<section id="economia">
+  <div class="card">
+    <h2 style="font-size:28px">Economia</h2>
+    <p class="muted" style="margin:4px 0 8px">Costi, ricavi e margini previsti dal piano di questo terreno. Scrivi i tuoi valori nei riquadri in fondo: i conti si aggiornano da soli.</p>
+    <div id="ecTools"><div class="row"><div><label for="ecYear">Anno di raccolta</label><select id="ecYear"></select></div><div><label for="ecScen">Scenario</label><select id="ecScen"></select></div></div>
+    <div class="row" style="margin-top:10px"><button type="button" id="ecPrint">Stampa o PDF</button><button type="button" id="ecCsv">Scarica CSV</button></div></div>
+    <div id="ecOut"></div>
+  </div>
+  <div id="ecPars">
+    <details class="card fold"><summary><h2 style="font-size:28px">Valori per coltura</h2></summary>
+      <p class="muted" id="ecRef"></p>
+      <div class="row"><div><label for="ecCrop">Specie</label><select id="ecCrop"></select></div><div><label for="ecCv">Cultivar</label><select id="ecCv"></select></div><div><label for="ecUnit">Venduta a</label><select id="ecUnit"><option value="kg">kg</option><option value="pz">pezzi</option></select></div></div>
+      <div id="ecCropF"></div>
+    </details>
+    <details class="card fold"><summary><h2 style="font-size:28px">Valori generali</h2></summary><p class="muted">Valgono per tutto il terreno.</p><div id="ecGen"></div></details>
+  </div>
+</section>
 <section id="impostazioni">
   <div class="row" style="justify-content:flex-end"><button type="button" id="foldAll" style="flex:0 0 auto">Chiudi tutte</button></div>
   <details class="card fold" id="accCard" open>
@@ -437,5 +454,6 @@
 </section>
 </main>
 <script type="module" src="/src/main.js"></script>
+<div id="ecoPrint"></div>
 </body>
 </html>
