@@ -15,6 +15,7 @@ import { VMAX, kcAt } from '../data/kc.js';
 import { S, renderAll } from '../store.js';
 import { add, today } from './date.js';
 import { tl } from './calendario.js';
+import { bedArea, totalArea } from './rotazione.js';
 
 export const METEO_SRC = 'Dati meteo: Open-Meteo.com (CC BY 4.0), modelli meteorologici nazionali e Copernicus ERA5';
 const site = () => S.sites.find(x => x.id === S.site);
@@ -75,9 +76,9 @@ export const vmax = () => VMAX[texGroup() || 'med'];
 
 // mm di acqua di irrigazione registrati per un'aiuola in un giorno (litri ÷ superficie)
 function irrMm(bed, date) {
-  const bedM2 = S.cfg.wid * S.cfg.len, all = bedM2 * S.cfg.beds;
-  return S.logs.filter(l => (l.type === 'irr' || l.type === 'fert') && l.date === date && l.q > 0 && (+l.bed === +bed || String(l.bed) === '0'))
-    .reduce((s, l) => s + l.q / (String(l.bed) === '0' ? all : bedM2), 0);
+  // (l'acqua data a un campo o frutteto della mappa ha "feat" e non riguarda le aiuole)
+  return S.logs.filter(l => (l.t === 'irr' || l.t === 'fert') && l.date === date && l.q > 0 && !l.feat && (+l.bed === +bed || !+l.bed))
+    .reduce((s, l) => s + l.q / (+l.bed ? bedArea(bed) : totalArea()), 0);
 }
 
 // Bilancio idrico di una coltura in campo fino a oggi, con la previsione dei prossimi giorni
@@ -98,7 +99,7 @@ export function balance(p, w) {
   const next = Object.keys(w.d).filter(k => k > now).sort().slice(0, 3).map(k => ({ etc: (w.d[k].et0 || 0) * kcAt(p.crop, frac(k)), p: w.d[k].p || 0 }));
   const etcNext = next.length ? next.reduce((s, x) => s + x.etc, 0) / next.length : et7 / 7;
   const rainNext = next.reduce((s, x) => s + x.p, 0);
-  const V = vmax(), bedM2 = S.cfg.wid * S.cfg.len;
+  const V = vmax(), bedM2 = bedArea(p.bed);
   const daysLeft = etcNext > 0 ? Math.max(0, (V - D) / etcNext) : Infinity;
   const state = D >= V ? 'irriga' : rainNext >= D + etcNext * 3 && D > 0 ? 'pioggia' : daysLeft <= 2 ? 'presto' : 'ok';
   return { D, V, kc: kcAt(p.crop, frac(now)), etcNext, rainNext, rain7, irr7, et7, daysLeft, state, liters: Math.min(D, V) * bedM2, partial: t.field < first };
