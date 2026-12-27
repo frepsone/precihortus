@@ -241,7 +241,25 @@
 </section>
 
 <section id="calendario">
-  <p class="muted">Lavori dei prossimi 60 giorni, più quelli della settimana scorsa.</p>
+  <details class="card fold" id="lvCard"><summary><h2 style="font-size:28px">Ore e persone</h2></summary>
+    <div class="row"><div><label for="lvYear">Anno</label><select id="lvYear"></select></div>
+      <div><label for="lvPpl">Quante persone siete</label><input id="lvPpl" type="number" min="0" step="any" inputmode="decimal"></div>
+      <div><label for="lvHw">Ore a settimana di ognuno, in campo</label><input id="lvHw" type="number" min="0" max="100" step="any" inputmode="decimal"></div>
+      <div><label for="lvWage">Costo di un operaio (€/ora, contributi compresi)</label><input id="lvWage" type="number" min="0" step="any" inputmode="decimal"></div>
+      <div><label for="lvWk">Ore a settimana di un operaio</label><input id="lvWk" type="number" min="1" max="60" step="any" inputmode="decimal"></div>
+      <div><label for="lvHand">Lavorazione principale</label><select id="lvHand"><option value="0">A macchina</option><option value="1">A mano</option></select></div>
+      <div><label for="lvRer">Ore usate in Economia</label><select id="lvRer"><option value="0">Tempi dei singoli lavori</option><option value="1">Tabella regionale per ettaro</option></select></div></div>
+    <p class="muted" style="font-size:13px">39 ore è l'orario ordinario del contratto degli operai agricoli: da confermare con chi ti segue le assunzioni.</p>
+    <div id="lvOut"></div>
+  </details>
+  <details class="card fold" id="lvTimes"><summary><h2 style="font-size:28px">Tempi dei lavori</h2></summary>
+    <p class="muted">Tempi di piccole aziende orticole estere, non della tua: servono come partenza. Se scrivi il tuo, vale per tutte le aiuole di quella coltura.</p>
+    <div class="row"><div><label for="lvCrop">Coltura</label><select id="lvCrop"></select></div></div>
+    <div id="lvT"></div>
+    <h3 style="font-size:22px;margin:18px 0 4px">Stima e tempi veri</h3><div id="lvReal"></div>
+  </details>
+  <h2 style="font-size:28px;margin-top:18px">Prossimi lavori</h2>
+  <p class="muted">Lavori delle prossime 8 settimane, più quelli della settimana scorsa. Le ore sono tempi medi per una persona.</p>
   <div id="cal"></div>
 </section>
 
@@ -259,8 +277,10 @@
         <option value="scarto">Scarto (kg buttati o non vendibili)</option>
         <option value="tratt">Trattamento / lavorazione</option>
         <option value="oss">Osservazione</option>
+        <option value="lav">Ore di lavoro</option>
       </select></div>
       <div><label for="lQ" id="lQL">Quantità</label><input type="number" id="lQ" step="any" inputmode="decimal"></div>
+      <div id="lJobW" hidden><label for="lJob">Lavoro</label><select id="lJob"></select></div>
       <div id="lCropW" hidden><label for="lCrop">Coltura</label><select id="lCrop"></select></div>
       <div id="lKgW" hidden><label for="lKg">Kg venduti (facoltativo)</label><input type="number" id="lKg" min="0" step="any" inputmode="decimal"></div>
       <div style="flex-basis:100%"><label for="lNote">Note (EC, pH, prodotto, cliente…)</label><input id="lNote"></div>

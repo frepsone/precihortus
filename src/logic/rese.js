@@ -15,7 +15,7 @@ export function candidates(bed, date, t = 'racc') {
   const h = HARV.has(t);
   return S.plants.filter(p => +p.bed === +bed).map(p => ({ p, t: tl(p) }))
     // il raccolto (e la vendita) può arrivare qualche settimana dopo la fine prevista
-    .filter(x => x.t && x.t.field <= date && date <= add(x.t.he, h ? 30 : 0))
+    .filter(x => x.t && add(x.t.field, t === 'lav' ? -30 : 0) <= date && date <= add(x.t.he, h ? 30 : 0))
     .sort((a, b) => {
       if (h) { const ia = date >= add(a.t.hs, -21), ib = date >= add(b.t.hs, -21); if (ia !== ib) return ia ? -1 : 1; }
       return a.t.field < b.t.field ? 1 : -1;

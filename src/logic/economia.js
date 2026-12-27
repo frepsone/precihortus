@@ -19,6 +19,7 @@ import { dripOf, tl } from './calendario.js';
 import { corridor, plantsOf, plantsPerBed, shareOf, zoneOf } from './produzione.js';
 import { doseOf, product } from './concimazione.js';
 import { cropOf } from './rese.js';
+import { each, jobs, total, wkDate, wkOf } from './lavoro.js';
 
 const site = () => S.sites.find(x => x.id === S.site);
 const eco = () => site()?.props?.eco || {};
@@ -64,9 +65,15 @@ export function par(crop, cv, k, t) {
   if (k === 'dir') return gen('dir');
   if (k === 'pi' && !isBio()) return pz ? { v: null } : ismea(crop, t ? [t] : S.plants.filter(p => p.crop === crop && (!cv || p.cv === cv)).map(tl).filter(Boolean));
   if (k === 'pi') { const r = PREZZI[crop]; return !pz && r?.[1] === 'BO' ? { v: r[0], src: WHOLE_SRC + (r[2] ? ` (${r[2]})` : '') } : { v: null }; }
+  if (k === 'h' && byJobs()) { // somma dei tempi dei lavori, sull'aiuola di riferimento
+    const y = par(crop, cv, 'y').v, kg = pz || y == null ? null : y * gross * refLen(), js = jobs({ crop, cv, bed: 1, date: today() }, kg);
+    if (js.length && js.find(j => j.k === 'racc').h) return { v: total(js)[1] / refLen(), est: js.some(j => j.est), src: 'somma dei tempi dei singoli lavori (Calendario, Tempi dei lavori)' };
+  }
   if (k === 'h') { const l = labour(crop, zoneOf()); return { v: l.days * 8 / 1e4 * gross, est: l.est, src: `${LAB_SRC}: "${l.row}", ${l.days} giornate/ha${l.est ? '. Per questa specie a raccolta manuale la tabella non ha una voce' : ''}` }; }
   return { v: null };
 }
+// Ore dai tempi dei singoli lavori, oppure dalla tabella regionale per ettaro (scelta in Calendario)
+export const byJobs = () => !site()?.props?.lav?.rer;
 function patch(f) { const s = site(); if (!s) return false; const props = structuredClone(s.props || {}); f(props); return saveSite({ ...s, props }); }
 export const setGen = (k, v) => patch(p => { p.eco = { ...p.eco, g: { ...p.eco?.g } }; if (has(v)) p.eco.g[k] = v; else delete p.eco.g[k]; });
 // v = null torna al predefinito
@@ -127,9 +134,10 @@ export function calc(p, ctx = {}) {
   // ore: la somma delle fasi, se ne hai scritta almeno una; altrimenti il totale
   const byPhase = PHASES.some(k => has(v(k)));
   const ph = byPhase ? { hp: (v('hp') || 0) * len, hs: (v('hs') || 0) * len, hc: (v('hc') || 0) * len, hr: (v('hr') || 0) * kgRaw, hv: (v('hv') || 0) * kg } : null;
-  const hours = ph ? PHASES.reduce((a, k) => a + ph[k], 0) : need(v('h'), 'h') * len;
+  const js = jobs(p, unitOf(p.crop, cv) === 'kg' && has(v('y')) ? kgRaw : null, t), useJobs = !ph && byJobs() && !par(p.crop, cv, 'h').own && !!js.find(j => j.k === 'racc').h;
+  const hours = ph ? PHASES.reduce((a, k) => a + ph[k], 0) : useJobs ? total(js)[1] : need(v('h'), 'h') * len;
   const lab = hours * need(g('wage'), 'wage');
-  return { p, t, c, drip: n, u: unitOf(p.crop, cv), m2, field, plants, kg, kgRaw, price, plv, cost, direct, hours, ph, lab, water, gm: plv - direct - lab, miss };
+  return { p, t, c, drip: n, u: unitOf(p.crop, cv), m2, field, plants, kg, kgRaw, price, plv, cost, direct, hours, ph, jobs: js, useJobs, lab, water, gm: plv - direct - lab, miss };
 }
 
 const harvestYear = p => (t => t ? +t.hs.slice(0, 4) : null)(tl(p));
@@ -202,6 +210,7 @@ export function weeks(rows) {
   for (const r of rows) {
     const f = dn(r.t.field), a = dn(r.t.hs), z = dn(r.t.he);
     if (r.ph) { spread(f - 28, f, r.ph.hp, 'h'); spread(f, f + 7, r.ph.hs, 'h'); spread(f + 7, z, r.ph.hc, 'h'); spread(a, z, r.ph.hr + r.ph.hv, 'h'); }
+    else if (r.useJobs) r.jobs.forEach(j => j.h && each(j, (d, q) => { const i = wkOf(d); (w.get(i) || w.set(i, { h: 0, e: 0 }).get(i)).h += j.h[1] * q; }));
     else spread(f - 28, z, r.hours, 'h');
     spread(a, z, r.plv, 'e');
   }

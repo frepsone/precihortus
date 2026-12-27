@@ -54,7 +54,7 @@ const toRow = {
   plantings: p => ({ ...own(p.site), id: p.id, bed: +p.bed || 0, crop: p.crop, cv: p.cv || '', date: p.date, ...(p.n ? { n: p.n } : {}) }),
   map_features: f => ({ ...own(f.site), id: f.id, kind: f.kind, name: f.name || '', geom: f.geom, props: f.props || {} }),
   logs: l => ({
-    ...own(l.site), feat: l.feat || null, id: l.id, date: l.date, bed: +l.bed || 0, type: l.t, q: l.q == null || l.q === '' ? null : +l.q, note: l.note || '', ts: l.ts ?? null,
+    ...own(l.site), feat: l.feat || null, id: l.id, date: l.date, bed: +l.bed || 0, type: l.job ? `${l.t}:${l.job}` : l.t, q: l.q == null || l.q === '' ? null : +l.q, note: l.note || '', ts: l.ts ?? null,
     // la posizione solo se c'è (servono le colonne di supabase/02-posizione-registro.sql)
     ...(l.lat != null ? { lat: l.lat, lon: l.lon, acc: l.acc ?? null } : {}),
     // coltura e kg venduti solo se ci sono (servono le colonne di supabase/04-produzione.sql)
@@ -65,7 +65,7 @@ const toRow = {
 const fromPlanting = r => ({ k: 'p', site: r.site, id: r.id, bed: r.bed, crop: r.crop, cv: r.cv, date: r.date, ...(r.n ? { n: r.n } : {}) });
 const fromFeature = r => ({ site: r.site, id: r.id, kind: r.kind, name: r.name, geom: r.geom, props: r.props || {} });
 const fromLog = r => ({
-  k: 'l', site: r.site, ...(r.feat ? { feat: r.feat } : {}), id: r.id, date: r.date, bed: r.bed, t: r.type, q: r.q == null ? null : Number(r.q), note: r.note, ts: r.ts == null ? undefined : Number(r.ts),
+  k: 'l', site: r.site, ...(r.feat ? { feat: r.feat } : {}), id: r.id, date: r.date, bed: r.bed, t: String(r.type).split(':')[0], ...(String(r.type).includes(':') ? { job: r.type.split(':')[1] } : {}), q: r.q == null ? null : Number(r.q), note: r.note, ts: r.ts == null ? undefined : Number(r.ts),
   ...(r.lat != null ? { lat: r.lat, lon: r.lon, acc: r.acc } : {}),
   ...(r.crop ? { pid: r.pid || '', crop: r.crop, cv: r.cv || '' } : {}),
   ...(r.kg != null ? { kg: Number(r.kg) } : {}),

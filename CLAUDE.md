@@ -57,6 +57,14 @@ Nel legacy i dati si salvano con `claude.use("db")`, che **fuori da Claude non e
 - Senza disciplinare: barbabietola, fava, ocra, batata, misticanza, carciofo; finocchio ha solo raccolta e conservazione. Le tabelle dei volumi massimi per tessitura non sono inserite: il documento dice che non valgono per la microirrigazione.
 - La bozza automatica (`TPL` in `logic/bozza.js`) rispetta la rotazione dei disciplinari: 0 avvisi su 10 anni (verificare con `rotCheck` dopo ogni modifica). I cavoli stanno una volta sola l'anno per aiuola, l'altra metà del ciclo è di leguminose e insalate. Non è quindi più identica a legacy-v2. L'aglio resta in campo fino a luglio dell'anno dopo: `genPlan` guarda il piano salvato (`carry`) e in quelle aiuole parte dopo la raccolta con radicchio (`AFTER`). Funziona se gli anni si generano in ordine.
 
+## Ore di lavoro e persone (27/12/2026)
+
+- `data/lavoro.js`: tempi per operazione [veloce, medio, lento] con la fonte: bilanci KPU 2015 (ore per aiuola da 1,22 × 30,48 m) e rese di raccolta cronometrate Biopousses 2013-2014. Nessun tempo senza fonte: se manca, resta vuoto. `est` = preso da una specie simile.
+- `logic/lavoro.js`: `jobs(p, kg)` = lavori di una riga con date e ore; `staff(righe, anno, …)` = ore per settimana, ore scoperte, persone e spesa. `keyOf` riconosce le lavorazioni dal testo di `ops`: se cambi quei testi, controlla anche qui.
+- Impostazioni in `sites.props.lav`: `ppl`, `hw`, `wk`, `hand`, `rer`, `t` ("Specie|lavoro" = tempo dell'utente, in ore per metro, pianta o kg). Il costo orario è `eco.g.wage`.
+- Economia usa la somma dei tempi (circa 1.850 ore nel 2027), non più la tabella regionale per ettaro (circa 600), che si può riscegliere. Valgono prima le ore scritte dall'utente in Economia.
+- Registro: tipo `lav` con campo `job`; in Supabase va nella colonna `type` come `lav:racc`, senza migrazioni.
+
 ## Regole di lavoro
 
 - Commit piccoli con messaggi chiari in italiano.

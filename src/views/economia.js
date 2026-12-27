@@ -88,7 +88,7 @@ function renderOut() {
   ${det('ma', 'Margine lordo per coltura', bars(b.rows), 1)}
   ${det('ta', 'Tabella dei conti', `<div class="row"><div><label for="ecBy">Raggruppa per</label><select id="ecBy">${Object.entries(GROUPS).map(([k, [l]]) => `<option value="${k}"${k === f.by ? ' selected' : ''}>${l}</option>`).join('')}</select></div></div>` + table(b.rows, f.by))}
   ${det('co', 'Dove vanno i costi', `<table class="mtab"><tbody>${costs(b, t).map(([l, v]) => `<tr><td>${l}</td><td>${eur(v)}</td></tr>`).join('')}</tbody></table><p class="muted" style="font-size:13px">${alaTxt(b)}</p>`)}
-  ${det('wk', 'Ore e incassi per settimana', `<p style="margin:0 0 4px"><b>Ore di lavoro</b></p>${chart(ws, 'h', 'ore', 'ecH')}<p style="margin:0 0 4px"><b>Incassi</b></p>${chart(ws, 'e', '€', 'ecE')}<p class="muted" style="font-size:13px">Dove non hai scritto le ore per fase, il totale è distribuito in modo uniforme da 28 giorni prima dell'impianto alla fine della raccolta: la realtà ha più picchi.</p>`)}
+  ${det('wk', 'Ore e incassi per settimana', `<p style="margin:0 0 4px"><b>Ore di lavoro</b></p>${chart(ws, 'h', 'ore', 'ecH')}<p style="margin:0 0 4px"><b>Incassi</b></p>${chart(ws, 'e', '€', 'ecE')}<p class="muted" style="font-size:13px">Le ore vengono dai tempi dei singoli lavori (Calendario, Ore e persone). Dove usi invece un totale per coltura, è distribuito in modo uniforme da 28 giorni prima dell'impianto alla fine della raccolta.</p>`)}
   ${det('re', 'Preventivo e dati veri', `<p style="margin:0"><b>Per coltura</b></p>${realTab(b.rows, 'crop')}<p style="margin:8px 0 0"><b>Per aiuola</b></p>${realTab(b.rows, 'bed')}`)}
   ${det('ck', `Valori da verificare (${ck.d.length}) o mancanti (${ck.m.length})`, ck.html)}`;
   $('#ecOut').dataset.ready = 1;

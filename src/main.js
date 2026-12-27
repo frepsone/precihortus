@@ -13,6 +13,7 @@ import { initCampo, renderCampo } from './views/campo.js';
 import { renderRot } from './views/rotazione.js';
 import { initColture, opts, preview, renderPlants, renderScheda } from './views/colture.js';
 import { renderCal } from './views/calendario.js';
+import { initLavoro } from './views/lavoro.js';
 import { initProduzione, renderProduzione } from './views/produzione.js';
 import { initRese, renderRese } from './views/rese.js';
 import { initConcimazione, renderConcimazione } from './views/concimazione.js';
@@ -47,6 +48,7 @@ function route() {
   VIEWS.forEach(x => $('#' + x).classList.toggle('on', x === v));
   document.querySelectorAll('#nav a').forEach(a => a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + v));
   if (v === 'economia') renderEconomia();
+  if (v === 'calendario') renderCal();
   if (v === 'mappa') {
     if (mapMod) mapMod.showMappa();
     else import('./views/mappa.js').then(m => { mapMod = m; if (current === 'mappa') m.showMappa(); })
@@ -75,6 +77,7 @@ initMeteo();
 initBozza();
 initEconomia();
 initRegistro();
+initLavoro();
 initImpostazioni();
 // Se il link di accesso nell'email era scaduto, lo dico e apro Impostazioni
 const err = linkError();
