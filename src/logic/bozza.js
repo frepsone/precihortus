@@ -22,17 +22,32 @@ leg:[[.3,3,14,[['Lattuga','Aquino','03-20'],['Fagiolino','Supermarconi','06-05']
 // ("g2027_…"): così non si perde passando da Supabase, senza una colonna in più.
 export const genOf = p => p.gen || +(/^g(\d{4})_/.exec(p.id)?.[1]) || null;
 
+// Se nell'aiuola c'è ancora una coltura dell'anno prima (l'aglio, fino a luglio), le colture che dovrebbero
+// partire intanto saltano; se non ne resta nessuna, dopo la raccolta va questa. Vale per il gruppo che segue l'aglio.
+const AFTER = { leg: ['Radicchio', 'Vasari F1', '07-20'] };
+// Fine della coltura cominciata prima dell'anno y e ancora in campo in quell'anno (null = aiuola libera)
+function carry(bed, y) {
+  const ends = S.plants.filter(p => +p.bed === bed && genOf(p) !== y && p.date < y + '-01-01').map(tl).filter(t => t && t.he >= y + '-01-01').map(t => t.he);
+  return ends.length ? ends.sort().at(-1) : null;
+}
+
+// La lista ha anche late = aiuole in cui la bozza aspetta la coltura dell'anno prima
 export function genPlan(y) {
-  const out = [];
+  const out = []; out.late = [];
   for (let bl = 0; bl < 5; bl++) {
-    const lines = TPL[rot(bl, y)], beds = bedsOf(bl), n = beds.length;
+    const grp = rot(bl, y), lines = TPL[grp], beds = bedsOf(bl), n = beds.length;
     let i = 0;
     lines.forEach(([share, waves, gap, steps], li) => {
       const cnt = li === lines.length - 1 ? n - i : Math.round(share * n); // l'ultima riga prende le aiuole rimaste
       for (let j = 0; j < cnt && i < n; j++, i++) {
-        const bed = beds[i], off = (j % waves) * gap;
-        let last = null;
-        steps.forEach(([crop, cv, md], k) => {
+        const bed = beds[i], off = (j % waves) * gap, busy = AFTER[grp] ? carry(bed, y) : null;
+        let last = null, todo = steps;
+        if (busy) {
+          todo = steps.filter(x => add(y + '-' + x[2], off) > busy);
+          if (!todo.length) { todo = [AFTER[grp]]; last = busy; }
+          if (todo.length < steps.length || last) out.late.push(bed);
+        }
+        todo.forEach(([crop, cv, md], k) => {
           let d = add(y + '-' + md, off);
           if (last && d <= last) d = add(last, 7);
           const p = { k: 'p', id: `g${y}_${uid()}${bed}_${k}`, bed, crop, cv, date: d, gen: y }, t = tl(p);

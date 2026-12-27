@@ -26,6 +26,7 @@ function askNew() {
   const list = genPlan(y), old = rowsOf(y), over = clashes(list, y), linked = linkedLogs(old);
   openAsk(`Aggiungo <b>${num(list.length)} colture</b> su ${S.cfg.beds} aiuole di "${esc(siteName(S.site))}" per il ${y}.`
     + (old.length ? ` Sostituisco la bozza ${y} che c'è già (${one(old.length, 'riga', 'righe')}): quelle che avevi eliminato tornano.` : '')
+    + (list.late.length ? ` In ${one(list.late.length, 'aiuola', 'aiuole')} (${bedsTxt(list.late.map(bed => ({ bed })))}) c'è ancora una coltura dell'anno prima: la bozza parte dopo la raccolta.` : '')
     + (over.length ? ` <span class="warn">${one(over.length, 'riga si sovrappone', 'righe si sovrappongono')} a colture che restano nel piano (${bedsTxt(over)}): controllale dopo.</span>` : '')
     + linked, 'Genera', () => {
     if (replacePlants(old.map(p => p.id), list)) $('#gMsg').textContent = `Bozza ${y} creata: ${num(list.length)} colture. Le trovi qui sotto, nel Calendario e nel Campo.`;
