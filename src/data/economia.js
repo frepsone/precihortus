@@ -31,7 +31,7 @@ export const WHOLE_SRC = 'Camera di Commercio di Bologna, listini all\'ingrosso 
 export const CROP_P = [
   { k: 'y', grp: 'Resa e vendita', l: 'Resa', u: '{u}/m² di campo', tip: 'corridoi compresi, come le rese per ettaro' },
   { k: 'qv', grp: 'Resa e vendita', l: 'Quota vendibile', u: '%', max: 100 },
-  { k: 'pi', grp: 'Resa e vendita', l: 'Prezzo all\'ingrosso', u: '€/{u}' },
+  { k: 'pi', grp: 'Resa e vendita', l: 'Prezzo all\'ingrosso (o al produttore)', u: '€/{u}' },
   { k: 'pd', grp: 'Resa e vendita', l: 'Prezzo in vendita diretta', u: '€/{u}' },
   { k: 'dir', grp: 'Resa e vendita', l: 'Quota in vendita diretta', u: '%', max: 100 },
   { k: 'pp', grp: 'Impianto', l: 'Prezzo della piantina', u: '€/pianta', m: 'T' },

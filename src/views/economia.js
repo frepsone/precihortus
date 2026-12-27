@@ -6,7 +6,7 @@ import { S, canEdit, siteName } from '../store.js';
 import { $, esc, num, status } from '../util.js';
 import { MN, nice, pd, today } from '../logic/date.js';
 import { BL, blockOf, lenOf, secOf, totalArea } from '../logic/rotazione.js';
-import { FIX, GROUPS, budget, ecoYears, gen, groupBy, par, perBed, refLen, setGen, setPar, sum, toCheck, unitOf, weeks } from '../logic/economia.js';
+import { FIX, GROUPS, budget, ecoYears, gen, groupBy, isBio, par, perBed, refLen, setGen, setPar, sum, toCheck, unitOf, weeks } from '../logic/economia.js';
 
 const f = { year: null, sc: 'm', by: 'crop' };
 let formKey = '', last = null;
@@ -22,7 +22,8 @@ function notes(b, t) {
   const n = [], noPrice = [...new Set(b.rows.filter(r => r.miss.has('pi') || r.miss.has('pd')).map(r => r.p.crop))];
   if (t.miss.size || b.missG.length) n.push(`<b>Conto incompleto.</b> I dati che mancano valgono zero, quindi costi e margini qui sotto non sono ancora attendibili. Mancano: ${esc([missTxt(t.miss), b.missG.length ? 'spese generali (' + b.missG.map(k => GEN_P.find(p => p.k === k).l.toLowerCase()).join(', ') + ')' : ''].filter(Boolean).join(', '))}.`);
   if (noPrice.length) n.push(`Senza un prezzo di vendita il ricavo è contato zero per: ${esc(noPrice.join(', '))}.`);
-  if (b.rows.some(r => !par(r.p.crop, r.p.cv, 'pi').own && par(r.p.crop, r.p.cv, 'pi').v != null && par(r.p.crop, r.p.cv, 'dir').v < 100)) n.push('I prezzi all\'ingrosso predefiniti sono del listino <b>biologico</b>: valgono solo se vendi prodotto certificato. In convenzionale i prezzi sono di solito molto più bassi: scrivi i tuoi.');
+  if (!isBio() && b.rows.some(r => !r.miss.has('pi') && !par(r.p.crop, r.p.cv, 'pi').own && par(r.p.crop, r.p.cv, 'dir').v < 100)) n.push('I prezzi predefiniti sono medie nazionali ISMEA dell\'ultimo anno, all\'origine: a Bologna e per piccole quantità possono essere diversi. Sostituiscili con i tuoi appena li hai.');
+  if (isBio() && b.rows.some(r => !par(r.p.crop, r.p.cv, 'pi').own && par(r.p.crop, r.p.cv, 'pi').v != null && par(r.p.crop, r.p.cv, 'dir').v < 100)) n.push('I prezzi all\'ingrosso predefiniti sono del listino <b>biologico</b>: valgono solo se vendi prodotto certificato. In convenzionale i prezzi sono di solito molto più bassi: scrivi i tuoi.');
   return n;
 }
 function table(rows, by) {
@@ -112,6 +113,7 @@ function renderForms() {
   if (keep && C[keep]) $('#ecCrop').value = keep;
   const cv = cvS(); $('#ecCv').innerHTML = '<option value="">Tutte le cultivar</option>' + cvOptions(crop(), esc); if ($(`#ecCv option[value="${CSS.escape(cv)}"]`)) $('#ecCv').value = cv; else $('#ecCv').value = '';
   const u = unitOf(crop(), cvS()), ro = !canEdit(S.site); $('#ecUnit').value = u; $('#ecUnit').disabled = ro;
+  $('#ecBio').value = isBio() ? '1' : '0'; $('#ecBio').disabled = ro;
   const key = [S.site, crop(), cvS(), u, refLen(), S.cfg.wid, S.cfg.cor, ro].join('|');
   if (key !== formKey) {
     formKey = key;
@@ -170,6 +172,7 @@ export function initEconomia() {
   $('#ecCrop').addEventListener('change', () => { $('#ecCv').value = ''; renderForms(); });
   $('#ecCv').addEventListener('change', renderForms);
   $('#ecUnit').addEventListener('change', e => setPar(crop(), cvS(), 'u', e.target.value === 'pz' ? 'pz' : cvS() ? 'kg' : null));
+  $('#ecBio').addEventListener('change', e => setGen('bio', e.target.value === '1' ? 1 : null));
   const box = $('#ecPars');
   box.addEventListener('change', e => {
     const d = e.target.closest('[data-p]')?.dataset.p; if (!d) return;

@@ -9,10 +9,11 @@
 // Un dato che manca vale zero nei conti ma viene sempre segnalato: il risultato è incompleto.
 import { C } from '../data/catalogo.js';
 import { DOSI } from '../data/concimazione.js';
+import { ISMEA, ISMEA_SRC } from '../data/ismea.js';
 import { PREZZI } from '../data/prezzi.js';
 import { CROP_P, DEF_FAL, DEF_QV, GEN_P, LAB_SRC, WHOLE_SRC, YIELD_SRC, labour } from '../data/economia.js';
 import { S, saveSite } from '../store.js';
-import { pd, today } from './date.js';
+import { MN, pd, today } from './date.js';
 import { BL, bedArea, blockOf, lenOf, secOf } from './rotazione.js';
 import { tl } from './calendario.js';
 import { corridor, plantsOf, plantsPerBed, shareOf, zoneOf } from './produzione.js';
@@ -32,8 +33,22 @@ export function gen(k) {
   const own = eco().g?.[k], p = GEN_P.find(x => x.k === k);
   return has(own) ? { v: own, own: true, src: 'confermato da te' } : p.d != null ? { v: p.d, src: p.s } : { v: null };
 }
+// Tipo di prodotto del terreno: convenzionale, se non hai scelto biologico certificato
+export const isBio = () => !!eco().g?.bio;
+// Prezzo all'origine medio nei giorni di raccolta delle colture indicate (senza colture: media dei 12 mesi)
+function ismea(crop, ts) {
+  const r = ISMEA[crop]; if (!r) return { v: null };
+  const days = Array(12).fill(0);
+  ts.forEach(t => { const z = pd(t.he); for (const d = pd(t.hs); d < z; d.setDate(d.getDate() + 1)) days[d.getMonth()]++; });
+  if (!ts.length) days.fill(1);
+  const used = days.map((n, i) => n ? i : -1).filter(i => i >= 0), ok = used.filter(i => r[i + 1] != null), names = l => l.map(i => MN[i]).join(', ');
+  if (!ok.length) return { v: null, src: `${ISMEA_SRC} ("${r[0]}"): nessun prezzo nei mesi di raccolta (${names(used)})` };
+  const w = ok.reduce((a, i) => a + days[i], 0), miss = used.filter(i => !ok.includes(i));
+  return { v: ok.reduce((a, i) => a + days[i] * r[i + 1], 0) / w, src: `${ISMEA_SRC} ("${r[0]}"): media ${ts.length ? 'nei mesi di raccolta' : 'dell\'anno'} (${names(ok)}), da dicembre 2025 a novembre 2026${miss.length ? `. Senza quotazione: ${names(miss)}` : ''}` };
+}
 // Valore di un parametro di coltura: cultivar → specie → predefinito con la fonte. I valori "per aiuola" sono per metro.
-export function par(crop, cv, k) {
+// t = tempi di una riga del piano: serve al prezzo, che dipende dai mesi di raccolta
+export function par(crop, cv, k, t) {
   const c = eco().c || {}, a = cv ? c[crop + '|' + cv]?.[k] : null, b = c[crop + '|']?.[k];
   if (has(a)) return { v: a, own: true, src: `confermato da te per ${cv}` };
   if (k === 'pd') { const o = site()?.props?.prices?.[crop]; return has(o) && unitOf(crop, cv) === 'kg' ? { v: o, own: true, src: 'prezzo messo da te (vale anche nella scheda Produzione)' } : has(b) ? { v: b, own: true, src: 'confermato da te' } : { v: null }; }
@@ -47,6 +62,7 @@ export function par(crop, cv, k) {
   if (k === 'qv') return { v: DEF_QV.v, src: DEF_QV.s };
   if (k === 'fal') return { v: DEF_FAL.v, src: DEF_FAL.s };
   if (k === 'dir') return gen('dir');
+  if (k === 'pi' && !isBio()) return pz ? { v: null } : ismea(crop, t ? [t] : S.plants.filter(p => p.crop === crop && (!cv || p.cv === cv)).map(tl).filter(Boolean));
   if (k === 'pi') { const r = PREZZI[crop]; return !pz && r?.[1] === 'BO' ? { v: r[0], src: WHOLE_SRC + (r[2] ? ` (${r[2]})` : '') } : { v: null }; }
   if (k === 'h') { const l = labour(crop, zoneOf()); return { v: l.days * 8 / 1e4 * gross, est: l.est, src: `${LAB_SRC}: "${l.row}", ${l.days} giornate/ha${l.est ? '. Per questa specie a raccolta manuale la tabella non ha una voce' : ''}` }; }
   return { v: null };
@@ -76,10 +92,11 @@ export function calc(p, ctx = {}) {
   const sh = shareOf(p), len = lenOf(p.bed) * sh, m2 = bedArea(p.bed) * sh, field = (S.cfg.wid + corridor()) * len, miss = new Set();
   const need = (x, k) => { if (!has(x)) miss.add(k); return +x || 0; };
   const sc = ctx.sc || 'm', fy = 1 + g(sc + 'Y') / 100, fp = 1 + g(sc + 'P') / 100;
+  const pi = () => { const x = (cache.pi ??= par(p.crop, cv, 'pi')); return x.own || isBio() ? x.v : par(p.crop, cv, 'pi', t).v; };
   // ricavi
   const kgRaw = need(v('y'), 'y') * field * fy, kg = kgRaw * v('qv') / 100, dir = v('dir') / 100;
   let price = 0;
-  if (dir < 1) price += (1 - dir) * need(v('pi'), 'pi');
+  if (dir < 1) price += (1 - dir) * need(pi(), 'pi');
   if (dir > 0) price += dir * need(v('pd'), 'pd');
   price = miss.has('pi') || miss.has('pd') ? 0 : price * fp; // con un prezzo mancante il ricavo non si calcola
   const plv = kg * price;
@@ -200,6 +217,7 @@ export function toCheck(b) {
       if (p.k === 'ct' && q('nt') === 0) return;
       if (p.k === 'conc' && b.rows.some(r => r.p.crop === crop && !r.miss.has('conc'))) return;
       const x = par(crop, cv, p.k);
+      if (p.k === 'pi' && b.rows.some(r => r.p.crop === crop && r.miss.has('pi'))) { miss.add(crop); return; }
       if (!has(x.v)) { if (!p.opt) miss.add(crop); } else if (!x.own) def.add(crop);
     });
     if (miss.size || def.size) out.push({ l: p.l, miss: [...miss], def: [...def] });
