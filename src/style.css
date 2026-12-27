@@ -127,3 +127,4 @@ details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 .trow{display:flex;gap:8px;align-items:center;margin-top:6px}.trow input{flex:1 1 60px;min-width:0;max-width:110px}.trow span{color:var(--mut);white-space:nowrap}.trow button{flex:0 0 44px;padding:0}
 .fold>summary{justify-content:space-between;gap:10px;list-style:none}.fold>summary::-webkit-details-marker{display:none}.fold>summary h2{margin:0}.fold>summary::after{content:'';flex:none;width:10px;height:10px;margin-right:6px;border:solid var(--mut);border-width:0 3px 3px 0;transform:rotate(45deg);transition:transform .15s}.fold[open]>summary::after{transform:rotate(-135deg)}
 .fold{scroll-margin-top:96px}
+.ask{margin-top:12px;padding:12px;border:2px solid var(--acc);border-radius:12px}

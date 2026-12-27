@@ -209,6 +209,16 @@
     <div id="pBedList" style="margin-top:10px"></div>
     <div id="pPrev" class="muted" style="margin-top:10px"></div>
   </div>
+  <div class="card" id="genCard">
+    <h2 style="font-size:28px">Bozza automatica del piano</h2>
+    <p class="muted" style="margin:4px 0 8px">Riempie tutte le aiuole del terreno scelto seguendo la rotazione dell'anno: in ogni blocco distribuisce le colture del suo gruppo, con trapianti scalati e un secondo ciclo dove c'è spazio. Usa cultivar Orto Mio. Poi puoi eliminare o aggiungere ogni riga.</p>
+    <div class="row"><div><label for="gYear">Anno</label><input type="number" id="gYear" min="2020" max="2100" inputmode="numeric"></div>
+      <div style="flex:0 0 auto"><button type="button" class="pri" id="gBtn">Genera bozza</button></div>
+      <div style="flex:0 0 auto"><button type="button" id="gDel">Elimina la bozza</button></div></div>
+    <div id="gAsk" class="ask" role="alertdialog" aria-labelledby="gTxt" hidden><p id="gTxt" style="margin:0 0 10px"></p><div class="row"><button type="button" class="pri" id="gOk">Conferma</button><button type="button" id="gNo">Annulla</button></div></div>
+    <p id="gMsg" class="muted" role="status" style="margin:8px 0 0"></p>
+    <div id="gSum"></div>
+  </div>
   <div class="card" id="prodCard">
     <h2 style="font-size:28px">Pianifica da una produzione</h2>
     <p class="muted" style="margin:4px 0">Scrivi quanto vuoi raccogliere ogni settimana e in che periodo: l'app calcola quante piante trapiantare (o seminare), quando, e in quali aiuole.</p>

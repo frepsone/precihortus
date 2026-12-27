@@ -135,13 +135,14 @@ export function donePending(key, s) {
 }
 export function clearPending() { queue = {}; saveQueue(); }
 
+let hold = false; // nelle modifiche di centinaia di righe salvo la coda una volta sola, alla fine
 // Ogni voce ricorda di chi è il terreno (o = proprietario, null = io; s = id del terreno online):
 // serve per i terreni condivisi, che online restano nei dati del proprietario.
 function enqueue(table, id, op, item, site) {
   const local = item?.site || site || (table === 'sites' || table === 'config' ? id : S.site);
   const r = siteRef(local);
   queue[table + ':' + id] = { table, id, op, item: op === 'up' ? item : null, site: local, o: r.owner, s: r.sid, seq: ++seq };
-  saveQueue();
+  if (!hold) saveQueue();
 }
 
 /* ---------- Terreni condivisi ---------- */
@@ -240,6 +241,14 @@ const done = () => { refresh(); return commit(); };
 export function addPlant(doc) { if (ro()) return false; put('plants', 'plantings', doc); return done(); }
 export function addPlants(list) { if (ro()) return false; list.forEach(doc => put('plants', 'plantings', doc)); return done(); }
 export function removePlant(id) { if (ro()) return false; drop('plants', 'plantings', id); return done(); }
+// Toglie e aggiunge molte colture in un colpo solo (bozza automatica del piano)
+export function replacePlants(ids, list) {
+  if (ro()) return false;
+  hold = true;
+  try { ids.forEach(id => drop('plants', 'plantings', id)); list.forEach(doc => put('plants', 'plantings', doc)); } finally { hold = false; }
+  saveQueue();
+  return done();
+}
 export function addLog(doc) { if (ro()) return false; put('logs', 'logs', doc); return done(); }
 export function removeLog(id) { if (ro()) return false; drop('logs', 'logs', id); return done(); }
 export function saveFeature(f) { if (ro()) return false; put('features', 'map_features', f); return done(); }
