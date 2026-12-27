@@ -20,10 +20,13 @@ export function normCfg(c, props = {}) {
   const n = { ...DEF, ...c }, t = cleanTypes(props.types);
   n.types = t.length && t.reduce((a, x) => a + x[0], 0) === n.beds && t[0][1] === n.len ? t : n.beds > 0 ? [[n.beds, n.len]] : [];
   n.cor = props.cor >= 0 ? +props.cor : COR;
+  n.maxM2 = +props.maxM2 || null; // superficie massima del terreno, corridoi compresi (facoltativa)
   return n;
 }
-// Modello del pieno campo di Aquatilia (misure da legacy-v2)
-export const AQUATILIA = { name: 'Aquatilia, pieno campo', wid: 1, cor: 0.5, types: [[44, 25], [65, 17], [55, 20]], y0: 2027 };
+// Modello del pieno campo di Aquatilia: tre campi con scoline a distanza diversa (25, 17 e 20 m), aiuole da 75 cm
+// a multipli di 5. Quante: la combinazione più grande che sta nei 5.000 m² (corridoi compresi, capezzagne escluse)
+// con circa gli stessi metri di aiuola in ogni campo: 1.375 + 1.275 + 1.300 m × 1,25 m = 4.937,5 m².
+export const AQUATILIA = { name: 'Aquatilia, pieno campo', wid: 0.75, cor: 0.5, types: [[55, 25], [75, 17], [65, 20]], y0: 2027, maxM2: 5000 };
 export const FIRST = 's1'; // il primo terreno (dove finiscono i dati delle versioni precedenti)
 
 // D contiene TUTTI i terreni; S mostra solo quello scelto (S.site).
@@ -184,10 +187,11 @@ export function saveSite(site) {
   refresh(); return commit();
 }
 // Divide una configurazione tra la tabella config (beds, len, wid, y0, slope) e le proprietà del terreno (types, cor)
-function splitCfg({ types, cor, ...cfg }) {
+function splitCfg({ types, cor, maxM2, ...cfg }) {
   const props = {};
   if (types) { const t = cleanTypes(types); props.types = t; cfg.beds = t.reduce((a, x) => a + x[0], 0); if (t.length) cfg.len = t[0][1]; }
   if (cor >= 0) props.cor = +cor;
+  if (maxM2 !== undefined) props.maxM2 = +maxM2 || null;
   return { cfg, props };
 }
 export function addSite(name, conf, id = 's_' + Date.now().toString(36)) {

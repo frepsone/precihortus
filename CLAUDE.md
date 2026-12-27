@@ -44,6 +44,7 @@ Nel legacy i dati si salvano con `claude.use("db")`, che **fuori da Claude non e
 `legacy-v2/index.html` è la versione più recente dell'app fatta in Claude: da lì si portano `genPlan(y)` e `TPL` con gli stessi valori.
 
 - **A. Terreni e aiuole di più lunghezze.** Fatta: `types` (`[[quante, lunghezza], …]`) e `cor` (corridoio) stanno in `sites.props`; per le misure usare sempre `lenOf(b)`, `bedArea(b)`, `totalArea()`, `plantsPerBed(c, b)`, mai `S.cfg.len`.
+- Decisioni dell'utente: aiuole larghe 0,75 m, **sempre a multipli di 5** per ogni lunghezza (3 campi con scoline a 25, 17 e 20 m), massimo 5.000 m² **corridoi compresi**. Modello: 55×25, 75×17, 65×20 m con corridoio 0,5 = 4.937,5 m² lordi, 2.962,5 coltivati (sostituisce il 44/65/55 largo 1 m di legacy-v2).
 - **B. Bozza automatica del piano.** Righe con `gen: anno`; l'id comincia con `g<anno>_` (così non serve una colonna nuova in Supabase). Conferma con un riquadro nella pagina, non `confirm()`.
 - **C. Economia.** Parametri per terreno, tutti modificabili. Mai numeri inventati: ogni valore predefinito dice da dove viene ed è "da verificare" finché l'utente non lo conferma.
 - **D. Controllo finale** con conti a mano su 2-3 colture ed elenco dei valori da verificare.
