@@ -1,18 +1,44 @@
 // Schermata "Impostazioni": account, dimensioni del campo e backup (copia / ripristina).
-import { S, addSite, backup, canEdit, importData, myRole, pendingCount, removeSite, saveSite, setCfg, setSite, siteName } from '../store.js';
+import { AQUATILIA, S, addSite, backup, canEdit, importData, myRole, pendingCount, removeSite, saveSite, setCfg, setSite, siteName } from '../store.js';
 import { slopeFactor } from '../logic/dtm.js';
 import { $, esc, num, status } from '../util.js';
-import { bedArea } from '../logic/rotazione.js';
+import { bedArea, mixed, secOf, totalArea, totalLen } from '../logic/rotazione.js';
 import { enabled, getUser, invite, leaveSite, members, needsUpload, removeMember, sendLink, signOut, syncNow, uploadLocal, verifyCode } from '../sync.js';
 
+// Righe "quante aiuole × lunghezza" del modulo
+const typeRow = ([n, l] = ['', '']) => `<div class="trow"><input type="number" min="1" max="300" step="1" inputmode="numeric" value="${n}" aria-label="Quante aiuole" placeholder="quante" required><span>aiuole da</span><input type="number" min="0.5" step="0.1" inputmode="decimal" value="${l}" aria-label="Lunghezza in metri" placeholder="m" required><span>m</span><button type="button" data-tdel aria-label="Togli questa riga">✕</button></div>`;
+const readTypes = () => [...document.querySelectorAll('#cTypes .trow')].map(r => [...r.querySelectorAll('input')].map(i => +i.value)).filter(t => t[0] > 0 && t[1] > 0);
+let dirty = false, shown = null; // modulo cambiato e non ancora salvato: non lo riscrivo sotto le dita
+function fillForm(c) {
+  $('#cTypes').innerHTML = c.types.map(typeRow).join('');
+  $('#cWid').value = c.wid; $('#cCor').value = c.cor; $('#cY0').value = c.y0;
+}
 export function fillCfg() {
-  $('#cBeds').value = S.cfg.beds; $('#cLen').value = S.cfg.len; $('#cWid').value = S.cfg.wid; $('#cY0').value = S.cfg.y0;
+  if (shown !== S.site) { dirty = false; shown = S.site; }
+  if (dirty) { renderSites(); return; }
+  fillForm(S.cfg);
   $('#cSlope').value = S.cfg.slope ?? '';
   $('#cSite').textContent = siteName(S.site);
   const k = slopeFactor(S.cfg.slope);
   $('#cInfo').textContent = !S.cfg.beds ? 'Questo terreno non ha un orto ad aiuole: usa la Mappa per campi, frutteti, boschi e prati.' :
-    `${S.cfg.beds} aiuole da ${num(bedArea(), 2)} m² = ${num(S.cfg.beds * bedArea())} m² coltivati (misure in pianta${S.cfg.slope ? `; sul terreno, con pendenza ${num(S.cfg.slope, 1)}%, ${num(S.cfg.beds * bedArea() * k)} m² e aiuole lunghe ${num(S.cfg.len * k, 2)} m se corrono lungo la pendenza` : ''}). Con corridoi da 45 cm occupano circa ${num(S.cfg.beds * S.cfg.len * (S.cfg.wid + 0.45))} m² di terreno. Le aiuole sono divise in 5 blocchi intercalati (A, B, C, D, E, A…), così due aiuole vicine non hanno mai la stessa famiglia.`;
+    `${S.cfg.beds} aiuole${mixed() ? ` (${typesTxt(S.cfg.types)}) larghe ${num(S.cfg.wid, 2)} m` : ` da ${num(bedArea(), 2)} m²`} = ${num(totalArea())} m² coltivati (misure in pianta${S.cfg.slope ? `; sul terreno, con pendenza ${num(S.cfg.slope, 1)}%, ${num(totalArea() * k)} m² (lunghezze × ${num(k, 3)} se le aiuole corrono lungo la pendenza)` : ''}). Con corridoi da ${num(S.cfg.cor * 100)} cm occupano circa ${num(totalLen() * (S.cfg.wid + S.cfg.cor))} m² di terreno, capezzagne escluse. ${mixedSectors()}Le aiuole sono divise in 5 blocchi intercalati (A, B, C, D, E, A…), così due aiuole vicine non hanno mai la stessa famiglia.`;
   renderSites();
+}
+
+const typesTxt = t => t.map(x => `${x[0]} da ${num(x[1], 1)} m`).join(', ');
+// Settori (5 aiuole) a cavallo tra due lunghezze: lo segnalo, può essere voluto oppure no
+function mixedSectors() {
+  let i = 0; const out = [];
+  for (const [n] of S.cfg.types.slice(0, -1)) { i += n; if (i % 5) out.push(secOf(i)); }
+  return out.length ? `Attenzione: ${out.length > 1 ? 'i settori' : 'il settore'} ${out.join(' e ')} ${out.length > 1 ? 'hanno' : 'ha'} aiuole di lunghezze diverse (il numero di aiuole di una riga non è multiplo di 5). ` : '';
+}
+
+// Modello di Aquatilia: nuovo terreno, oppure le misure in un terreno che hai già chiamato così
+function renderTpl() {
+  const a = AQUATILIA, all = S.sites.filter(x => /aquatilia/i.test(x.name) && canEdit(x.id)), done = S.sites.some(x => x.name === a.name || x.id === 'aq');
+  $('#siteTpl').innerHTML = done ? '' : `<div style="margin-top:14px"><b>Modello pronto: ${a.name}</b>
+    <p class="muted" style="margin:4px 0 8px">${typesTxt(a.types)}; larghezza ${num(a.wid, 2)} m, corridoio ${num(a.cor, 2)} m, rotazione dal ${a.y0}. Misure da confermare: le puoi correggere dopo.</p>
+    <div class="row">${all.map(x => `<button type="button" data-tpl="${esc(x.id)}">Metti queste misure in "${esc(x.name)}"</button>`).join('')}<button type="button" class="pri" data-tpl="+">Crea come nuovo terreno</button></div></div>`;
 }
 
 // Menu in alto ed elenco dei terreni in Impostazioni
@@ -35,6 +61,7 @@ function renderSites() {
     ${x.owner ? `<span class="muted" style="flex-basis:100%">Condiviso con te · sei <b>${ROLES[role]}</b> (${ROLE_HELP[role]})</span>` : ''}
     ${shareOpen === x.id ? `<div class="share" style="flex-basis:100%"></div>` : ''}</div>`;
   }).join('');
+  renderTpl();
   if (shareOpen) loadShare(shareOpen);
 }
 
@@ -72,8 +99,25 @@ export function initImpostazioni() {
   $('#cForm').addEventListener('submit', e => {
     e.preventDefault();
     const sl = $('#cSlope').value === '' ? null : Math.max(0, +$('#cSlope').value);
-    const ok = setCfg({ beds: Math.max(0, +$('#cBeds').value | 0), len: +$('#cLen').value, wid: +$('#cWid').value, y0: +$('#cY0').value | 0, slope: sl });
+    const types = readTypes(), tot = types.reduce((s, t) => s + t[0], 0);
+    if (tot > 300) { status(`Le aiuole sono ${tot}: al massimo 300 per terreno`); return; }
+    dirty = false;
+    const ok = setCfg({ types, wid: +$('#cWid').value, cor: +$('#cCor').value, y0: +$('#cY0').value | 0, slope: sl });
     status(ok ? 'Impostazioni salvate' : 'Attenzione: salvataggio sul dispositivo non riuscito');
+  });
+
+  $('#cForm').addEventListener('input', () => { dirty = true; });
+  $('#cAddT').addEventListener('click', () => { dirty = true; $('#cTypes').insertAdjacentHTML('beforeend', typeRow()); $('#cTypes').lastElementChild.querySelector('input').focus(); });
+  $('#cTypes').addEventListener('click', e => { if (e.target.closest('[data-tdel]')) { dirty = true; e.target.closest('.trow').remove(); } });
+  $('#siteTpl').addEventListener('click', e => {
+    const id = e.target.dataset.tpl; if (!id) return;
+    const { name, ...conf } = AQUATILIA;
+    if (id === '+') { addSite(name, conf, 'aq'); status(`Terreno creato: ${name}. Ora è quello scelto.`); }
+    else { // solo proposte nel modulo: le salvi tu
+      setSite(id); fillForm(conf); dirty = true;
+      $('#cInfo').innerHTML = '<span class="warn">Misure del modello scritte qui sopra ma non ancora salvate: controllale e premi Salva.</span>';
+    }
+    $('#cfgCard').scrollIntoView({ behavior: 'smooth' });
   });
 
   /* ---------- Terreni ---------- */
@@ -200,7 +244,7 @@ export function initImpostazioni() {
     try {
       importData(d);
       $('#bIn').value = '';
-      $('#bMsg').textContent = d.v === 2 ? `Backup ripristinato: ${S.sites.length} terreni.` : `Backup ripristinato nel terreno "${siteName(S.site)}": ${S.plants.length} colture e ${S.logs.length} registrazioni.`;
+      $('#bMsg').textContent = d.v === 2 || d.cfgs ? `Backup ripristinato: ora hai ${S.sites.length} terreni.` : `Backup ripristinato nel terreno "${siteName(S.site)}": ${S.plants.length} colture e ${S.logs.length} registrazioni.`;
     } catch (e) {
       $('#bMsg').textContent = e.message === 'salvataggio' ? 'Dati caricati ma non salvati sul dispositivo (memoria piena?).' : 'Il testo incollato non è un backup valido.';
     }

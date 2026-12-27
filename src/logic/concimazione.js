@@ -16,7 +16,8 @@ import { BOT, C } from '../data/catalogo.js';
 import { DOSI, calAttClass, kClass, pClass, soClass } from '../data/concimazione.js';
 import { S } from '../store.js';
 import { tl } from './calendario.js';
-import { CORRIDOR, expectedYield, plantsPerBed, shareOf } from './produzione.js';
+import { bedArea, lenOf } from './rotazione.js';
+import { corridor, expectedYield, plantsPerBed, shareOf } from './produzione.js';
 import { winterBefore, winterRain } from './meteo.js';
 
 const site = () => S.sites.find(x => x.id === S.site) || { props: {} };
@@ -34,7 +35,7 @@ export function soilClasses(s = soilOf()) {
 export function yieldTha(p) {
   const c = C[p.crop], e = expectedYield(p.crop, p.cv);
   if (!c || !e?.y) return null;
-  return e.y * plantsPerBed(c) / ((S.cfg.wid + CORRIDOR) * S.cfg.len) * 10;
+  return e.y * plantsPerBed(c, p.bed) / ((S.cfg.wid + corridor()) * lenOf(p.bed)) * 10;
 }
 
 const MESI = { gennaio: 1, febbraio: 2, marzo: 3, aprile: 4, maggio: 5, giugno: 6, luglio: 7, agosto: 8, settembre: 9, ottobre: 10, novembre: 11, dicembre: 12 };
@@ -93,8 +94,8 @@ export function doseOf(p) {
   const P = Math.max(0, d.P[ci(cls.p)] + sum(d.iP));
   const K = Math.max(0, d.K[ci(cls.k)] + sum(d.iK));
   const share = shareOf(p);
-  const ha = (S.cfg.wid + CORRIDOR) * S.cfg.len * share / 1e4;   // superficie di campo, camminamento compreso
-  const bedM2 = S.cfg.wid * S.cfg.len * share;                   // superficie dell'aiuola da concimare
+  const ha = (S.cfg.wid + corridor()) * lenOf(p.bed) * share / 1e4;   // superficie di campo, camminamento compreso
+  const bedM2 = bedArea(p.bed) * share;                   // superficie dell'aiuola da concimare
   return { d, cls, auto, user, on, N, P, K, capped, ha, bedM2, kgN: N * ha, kgP: P * ha, kgK: K * ha, y: d.est ? null : yieldTha(p) };
 }
 

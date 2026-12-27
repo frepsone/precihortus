@@ -5,9 +5,10 @@ import { cvOptions } from '../data/tipi.js';
 import { S, addPlant, removePlant } from '../store.js';
 import { $, esc, num, status, uid } from '../util.js';
 import { MD, MN, add, mtxt, nice, pd, today } from '../logic/date.js';
-import { BL, bedArea, blockOf, rot, secOf } from '../logic/rotazione.js';
+import { BL, bedArea, blockOf, lenOf, mixed, rot, secOf } from '../logic/rotazione.js';
 import { areaLabel, loggable } from '../data/aree.js';
 import { cvOf, cvWin, hasCyc, ops, tl } from '../logic/calendario.js';
+import { plantsPerBed } from '../logic/produzione.js';
 
 // Barra di un periodo sulla linea dei 12 mesi (a e b in giorni dell'anno; può scavalcare dicembre)
 function bar(a, b, col, op) {
@@ -21,7 +22,7 @@ function bar(a, b, col, op) {
 export function opts() {
   const beds = Array.from({ length: S.cfg.beds }, (_, i) => i + 1);
   const pb = $('#pBed').value, lb = $('#lBed').value;
-  $('#pBed').innerHTML = beds.map(b => `<option value="${b}">Aiuola ${b} (settore ${secOf(b)}, blocco ${BL[blockOf(b)]})</option>`).join('');
+  $('#pBed').innerHTML = beds.map(b => `<option value="${b}">Aiuola ${b} (settore ${secOf(b)}, blocco ${BL[blockOf(b)]}${mixed() ? `, ${num(lenOf(b), 1)} m` : ''})</option>`).join('');
   const areas = loggable(S.features);
   $('#lBed').innerHTML = `<option value="0">Tutto il terreno</option>`
     + (beds.length ? '<optgroup label="Aiuole">' + beds.map(b => `<option value="${b}">Aiuola ${b}</option>`).join('') + '</optgroup>' : '')
@@ -36,7 +37,7 @@ export function preview() {
   if (!c || !d) { $('#pPrev').textContent = ''; return; }
   const v = cvOf(c.n, $('#pCv').value);
   const t = tl({ crop: c.n, cv: v ? v[0] : '', date: d });
-  const plants = c.file * Math.floor(S.cfg.len * 100 / c.dist);
+  const plants = plantsPerBed(c, b);
   let h = `${c.m === 'T' ? (c.v ? `Semina in vivaio ${nice(t.viv)} · ` : '') + `trapianto ${nice(d)}` : `Semina diretta ${nice(d)}`} · raccolta ${nice(t.hs)} → ${nice(t.he)} · ${c.file} file a ${c.dist} cm, circa ${num(plants)} ${c.dist <= 5 ? 'piante (densità da diradare)' : 'piante'} per aiuola.`;
   if (v) {
     const w = cvWin(c, v), dy = MD[pd(d).getMonth()] + pd(d).getDate();
@@ -67,8 +68,8 @@ export function schedaFrom(f) { from = f; renderScheda(); }
 export function renderScheda() {
   const pick = from === 'q' && $('#qCrop')?.value ? { crop: $('#qCrop').value, cv: $('#qCv').value } : { crop: $('#pCrop').value, cv: $('#pCv').value };
   const c = C[pick.crop]; if (!c) return;
-  const fc = FAM[c.f][1], pl = c.file * Math.floor(S.cfg.len * 100 / c.dist), dens = pl / bedArea();
-  const sp = [[FAM[c.f][0], 'gruppo di rotazione'], [BOT[c.n] || FAM[c.f][0], 'famiglia botanica'], [c.m === 'T' ? 'Trapianto' : 'Semina diretta', 'metodo'], [c.m === 'T' && c.v ? c.v + ' gg' : '—', 'in vivaio'], [c.g + ' gg', 'ciclo medio alla raccolta'], [c.w + ' gg', 'durata della raccolta'], [c.file + ' × ' + c.dist + ' cm', 'file per aiuola × distanza'], [num(pl) + ' · ' + num(dens, 1) + '/m²', 'piante per aiuola · densità']];
+  const fc = FAM[c.f][1], bed = +$('#pBed').value || 1, pl = plantsPerBed(c, bed), dens = pl / bedArea(bed);
+  const sp = [[FAM[c.f][0], 'gruppo di rotazione'], [BOT[c.n] || FAM[c.f][0], 'famiglia botanica'], [c.m === 'T' ? 'Trapianto' : 'Semina diretta', 'metodo'], [c.m === 'T' && c.v ? c.v + ' gg' : '—', 'in vivaio'], [c.g + ' gg', 'ciclo medio alla raccolta'], [c.w + ' gg', 'durata della raccolta'], [c.file + ' × ' + c.dist + ' cm', 'file per aiuola × distanza'], [num(pl) + ' · ' + num(dens, 1) + '/m²', `piante per aiuola${mixed() ? ` da ${num(lenOf(bed), 1)} m` : ''} · densità`]];
   const list = [...(CV[c.n] || [])].sort((a, b) => (b[0] === pick.cv) - (a[0] === pick.cv) || (a[2] ?? 99) - (b[2] ?? 99) || (a[4] ?? c.g) - (b[4] ?? c.g));
   const mo = `<div class="tlr"><span></span><div class="mo">${MN.map(m => `<span>${m[0].toUpperCase()}</span>`).join('')}</div></div>`;
   const rows = list.map(v => {
@@ -133,6 +134,7 @@ export function initColture() {
   $('#pCrop').addEventListener('input', () => { fillCv(); schedaFrom('p'); });
   $('#pCv').addEventListener('input', () => schedaFrom('p'));
   ['#pBed', '#pDate'].forEach(s => $(s).addEventListener('input', fillCrops));
+  $('#pBed').addEventListener('input', renderScheda);
   ['#pBed', '#pCrop', '#pCv', '#pDate'].forEach(s => $(s).addEventListener('input', preview));
   $('#pForm').addEventListener('submit', e => {
     e.preventDefault();

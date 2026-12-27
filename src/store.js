@@ -10,6 +10,20 @@ const LK = 'orto-precisione-v1'; // vecchie chiavi del localStorage (versioni pr
 const QK = 'precihortus-coda';
 
 export const DEF = { k: 'cfg', id: 'cfg', beds: 40, len: 25, wid: 0.75, y0: new Date().getFullYear(), slope: null };
+// Aiuole di più lunghezze: types = [[quante, lunghezza in m], …], numerate in quest'ordine; cor = corridoio in m.
+// types e cor stanno nelle proprietà del terreno (sites.props); beds e len (= totale e prima lunghezza)
+// restano nella configurazione. Se non tornano tra loro, la configurazione è stata cambiata da una
+// versione vecchia dell'app: vale quella, con aiuole tutte uguali.
+export const COR = 0.45;
+export const cleanTypes = t => (Array.isArray(t) ? t : []).map(x => [Math.max(0, x?.[0] | 0), +x?.[1] || 0]).filter(x => x[0] > 0 && x[1] > 0);
+export function normCfg(c, props = {}) {
+  const n = { ...DEF, ...c }, t = cleanTypes(props.types);
+  n.types = t.length && t.reduce((a, x) => a + x[0], 0) === n.beds && t[0][1] === n.len ? t : n.beds > 0 ? [[n.beds, n.len]] : [];
+  n.cor = props.cor >= 0 ? +props.cor : COR;
+  return n;
+}
+// Modello del pieno campo di Aquatilia (misure da legacy-v2)
+export const AQUATILIA = { name: 'Aquatilia, pieno campo', wid: 1, cor: 0.5, types: [[44, 25], [65, 17], [55, 20]], y0: 2027 };
 export const FIRST = 's1'; // il primo terreno (dove finiscono i dati delle versioni precedenti)
 
 // D contiene TUTTI i terreni; S mostra solo quello scelto (S.site).
@@ -28,7 +42,7 @@ function refresh() {
   if (!D.sites.length) D.sites.push({ id: FIRST, name: 'Il mio orto', props: {} });
   if (!D.sites.some(x => x.id === S.site)) S.site = D.sites[0].id;
   S.sites = D.sites;
-  S.cfg = { ...DEF, ...(D.cfgs[S.site] || {}), k: 'cfg', id: 'cfg' };
+  S.cfg = { ...normCfg(D.cfgs[S.site], D.sites.find(x => x.id === S.site)?.props), k: 'cfg', id: 'cfg' };
   S.plants = D.plants.filter(x => x.site === S.site);
   S.logs = D.logs.filter(x => x.site === S.site);
   S.features = D.features.filter(x => x.site === S.site);
@@ -169,9 +183,17 @@ export function saveSite(site) {
   enqueue('sites', site.id, 'up', D.sites.find(x => x.id === site.id));
   refresh(); return commit();
 }
-export function addSite(name, cfg) {
-  const id = 's_' + Date.now().toString(36);
-  D.sites.push({ id, name, props: {} });
+// Divide una configurazione tra la tabella config (beds, len, wid, y0, slope) e le proprietà del terreno (types, cor)
+function splitCfg({ types, cor, ...cfg }) {
+  const props = {};
+  if (types) { const t = cleanTypes(types); props.types = t; cfg.beds = t.reduce((a, x) => a + x[0], 0); if (t.length) cfg.len = t[0][1]; }
+  if (cor >= 0) props.cor = +cor;
+  return { cfg, props };
+}
+export function addSite(name, conf, id = 's_' + Date.now().toString(36)) {
+  if (D.sites.some(x => x.id === id)) id = 's_' + Date.now().toString(36);
+  const { cfg, props } = splitCfg(conf);
+  D.sites.push({ id, name, props });
   D.cfgs[id] = { ...DEF, ...cfg };
   enqueue('sites', id, 'up', D.sites.at(-1));
   enqueue('config', id, 'up', { ...D.cfgs[id], site: id });
@@ -220,8 +242,10 @@ export function saveFeature(f) { if (ro()) return false; put('features', 'map_fe
 export function saveFeatures(list) { if (ro()) return false; list.forEach(f => put('features', 'map_features', f)); return done(); }
 export function removeFeature(id) { if (ro()) return false; drop('features', 'map_features', id); return done(); }
 export function removeFeatures(ids) { if (ro()) return false; ids.forEach(id => drop('features', 'map_features', id)); return done(); }
-export function setCfg(cfg) {
+export function setCfg(conf) {
   if (ro()) return false;
+  const { cfg, props } = splitCfg(conf), s = D.sites.find(x => x.id === S.site);
+  if (Object.keys(props).length) { s.props = { ...s.props, ...props }; enqueue('sites', s.id, 'up', s); }
   D.cfgs[S.site] = { ...DEF, ...(D.cfgs[S.site] || {}), ...cfg, k: 'cfg', id: 'cfg' };
   enqueue('config', S.site, 'up', { ...D.cfgs[S.site], site: S.site });
   return done();
@@ -275,6 +299,36 @@ export const hasAnyData = () => { const m = x => !siteRef(x.site).owner; return 
 // e quelli delle Fasi 1-4 ({cfg, plants, logs, features}): finiscono nel terreno attuale.
 export const backup = () => JSON.stringify({ v: 2, ...D });
 
+// Backup della versione nuova fatta in Claude (legacy-v2): { cfgs: { id: {name, types, wid, cor, y0} }, plants, logs }
+// con il campo "site" su colture e registrazioni. "orto" (o nessun terreno) va nel primo terreno dell'app, gli altri
+// tengono il loro nome. Si sostituiscono piano e registro dei terreni presenti nel backup; mappa e altri terreni restano.
+function importLegacy2(d, okP, okL) {
+  const plants = d.plants.filter(okP), logs = d.logs.filter(okL), of = x => x.site || 'orto';
+  const own = D.sites.filter(x => !x.owner), first = (own.find(x => x.id === FIRST) || own[0])?.id || FIRST;
+  for (const old of new Set([...Object.keys(d.cfgs), ...plants.map(of), ...logs.map(of)])) {
+    const id = old === 'orto' ? first : old;
+    // la vecchia app non salvava la configurazione finché non la cambiavi: per Aquatilia uso il modello
+    const conf = d.cfgs[old] || (old === 'aq' ? AQUATILIA : null);
+    let s = D.sites.find(x => x.id === id);
+    if (!s) { s = { id, name: conf?.name || 'Terreno importato', props: {} }; D.sites.push(s); D.cfgs[id] = { ...DEF }; }
+    if (conf) {
+      const { cfg, props } = splitCfg({
+        types: cleanTypes(conf.types).length ? conf.types : [[conf.beds || DEF.beds, conf.len || DEF.len]],
+        cor: conf.cor ?? COR, wid: +conf.wid || DEF.wid, y0: +conf.y0 || DEF.y0,
+      });
+      D.cfgs[id] = { ...DEF, ...(D.cfgs[id] || {}), ...cfg };
+      s.props = { ...s.props, ...props };
+      if (conf.name && id !== first) s.name = conf.name;
+    }
+    D.plants.filter(x => x.site === id).forEach(p => enqueue('plantings', p.id, 'del', null, id));
+    D.logs.filter(x => x.site === id).forEach(l => enqueue('logs', l.id, 'del', null, id));
+    // le righe della bozza automatica (gen = anno) si riconoscono dall'inizio dell'id
+    const gid = p => (p.gen && !/^g\d{4}_/.test(p.id) ? `g${p.gen}_${p.id}` : p.id);
+    D.plants = D.plants.filter(x => x.site !== id).concat(plants.filter(x => of(x) === old).map(x => ({ ...x, id: gid(x), site: id })));
+    D.logs = D.logs.filter(x => x.site !== id).concat(logs.filter(x => of(x) === old).map(x => ({ ...x, site: id })));
+  }
+}
+
 export function importData(d) {
   if (!d || !Array.isArray(d.plants) || !Array.isArray(d.logs)) throw new Error('formato');
   const okP = p => p && p.id && p.k === 'p', okL = l => l && l.id && l.k === 'l', okF = f => f && f.id && f.kind && f.geom;
@@ -292,6 +346,8 @@ export function importData(d) {
     D.plants = d.plants.filter(okP).map(inSite).filter(bOk).concat(D.plants.filter(isSh));
     D.logs = d.logs.filter(okL).map(inSite).filter(bOk).concat(D.logs.filter(isSh));
     D.features = arr(d.features).filter(okF).map(inSite).filter(bOk).concat(D.features.filter(isSh));
+  } else if (d.cfgs) {
+    importLegacy2(d, okP, okL);
   } else {
     // Backup di un solo terreno: sostituisce il terreno attuale
     if (ro()) throw new Error('sola lettura');
@@ -300,7 +356,11 @@ export function importData(d) {
     D.logs.filter(mine).forEach(l => enqueue('logs', l.id, 'del'));
     // La mappa viene sostituita solo se il backup la contiene (i backup della vecchia app non l'hanno)
     if (Array.isArray(d.features)) D.features.filter(mine).forEach(f => enqueue('map_features', f.id, 'del'));
-    D.cfgs[cur] = { ...DEF, ...(d.cfg || {}), k: 'cfg', id: 'cfg' };
+    const { types, cor, ...c1 } = d.cfg || {};
+    D.cfgs[cur] = { ...DEF, ...c1, k: 'cfg', id: 'cfg' };
+    // la vecchia app aveva aiuole tutte uguali e corridoi da 45 cm
+    const sc = D.sites.find(x => x.id === cur);
+    sc.props = { ...sc.props }; delete sc.props.types; delete sc.props.cor;
     const put2 = x => ({ ...x, site: cur });
     D.plants = D.plants.filter(x => !mine(x)).concat(d.plants.filter(okP).map(put2));
     D.logs = D.logs.filter(x => !mine(x)).concat(d.logs.filter(okL).map(put2));

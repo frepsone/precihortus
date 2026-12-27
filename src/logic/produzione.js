@@ -19,19 +19,20 @@
 import { C } from '../data/catalogo.js';
 import { S } from '../store.js';
 import { MD, add, pd, today } from './date.js';
-import { blockOf, rot } from './rotazione.js';
+import { blockOf, lenOf, rot } from './rotazione.js';
 import { cvOf, cvWin, tl } from './calendario.js';
 import { RESE, cvFactor } from '../data/rese.js';
 
 const days = (a, b) => Math.round((pd(b) - pd(a)) / 864e5);
-export const plantsPerBed = c => c.file * Math.floor(S.cfg.len * 100 / c.dist);
+// Piante in un'aiuola piena (ogni aiuola ha la sua lunghezza)
+export const plantsPerBed = (c, b = 1) => c.file * Math.floor(Math.round(lenOf(b) * 100) / c.dist);
 // Piante di una coltura del piano: quelle indicate, altrimenti l'aiuola piena
-export const plantsOf = p => C[p.crop] ? Math.min(p.n || Infinity, plantsPerBed(C[p.crop])) : 0;
+export const plantsOf = p => C[p.crop] ? Math.min(p.n || Infinity, plantsPerBed(C[p.crop], p.bed)) : 0;
 // Parte dell'aiuola occupata (1 = tutta)
-export const shareOf = p => C[p.crop] && plantsPerBed(C[p.crop]) ? plantsOf(p) / plantsPerBed(C[p.crop]) : 1;
+export const shareOf = p => C[p.crop] && plantsPerBed(C[p.crop], p.bed) ? plantsOf(p) / plantsPerBed(C[p.crop], p.bed) : 1;
 
 // Camminamento tra le aiuole usato per riportare le rese per ettaro alla singola pianta
-export const CORRIDOR = 0.45;
+export const corridor = () => S.cfg.cor;
 // Zona delle rese di riferimento del terreno attuale (pianura o collina)
 export const zoneOf = () => S.sites.find(x => x.id === S.site)?.props?.zone || 'pianura';
 
@@ -46,7 +47,7 @@ export function refYield(crop, cv, zone = zoneOf()) {
   const ppb = plantsPerBed(c);
   if (!ppb) return null;
   const v = cv ? cvOf(crop, cv) : null, k = cvFactor(cv, v?.[1]);
-  const m2pl = (S.cfg.wid + CORRIDOR) * S.cfg.len / ppb;
+  const m2pl = (S.cfg.wid + corridor()) * lenOf(1) / ppb; // per pianta: la lunghezza dell'aiuola non conta
   return {
     y: +(qha / 100 * m2pl * k.f).toPrecision(2), waste: r[3], loss: r[4], qha, kgm2: qha / 100,
     src: r[2] === 'ER' && !est ? 'ER' : r[2] === 'tuo' ? 'tuo' : 'stima', est, note: r[5], cvf: k, zone,
@@ -95,21 +96,22 @@ export function plan({ crop, cv, kgWeek, start, end, yieldPlant, waste = 0, loss
 // Aiuole libere per ogni lotto: della famiglia giusta nella rotazione di quell'anno,
 // senza colture che si sovrappongono (né del piano né degli altri lotti).
 export function assignBeds(p) {
-  const { c, ppb } = p;
+  const { c } = p;
   const taken = []; // { bed, from, to } dei lotti già sistemati
   const busy = (b, from, to) => S.plants.some(x => +x.bed === b && (t => t && t.field <= to && from <= t.he)(tl(x)))
     || taken.some(x => x.bed === b && x.from <= to && from <= x.to);
   for (const bt of p.batches) {
-    const need = Math.ceil(bt.trans / ppb);
+    let left = bt.trans; // le aiuole si riempiono una dopo l'altra, ognuna con le piante che contiene
     const y = pd(bt.field).getFullYear();
-    bt.bedList = [];
-    for (let b = 1; b <= S.cfg.beds && bt.bedList.length < need; b++) {
+    bt.bedList = []; bt.alloc = [];
+    for (let b = 1; b <= S.cfg.beds && left > 0; b++) {
       if (c.f !== 'per' && rot(blockOf(b), y) !== c.f) continue;
       if (busy(b, bt.field, bt.he)) continue;
-      bt.bedList.push(b);
+      const cap = plantsPerBed(c, b); if (!cap) continue;
+      bt.bedList.push(b); bt.alloc.push({ bed: b, n: Math.min(left, cap), cap }); left -= Math.min(left, cap);
       taken.push({ bed: b, from: bt.field, to: bt.he });
     }
-    bt.missing = need - bt.bedList.length;
+    bt.left = left; // piante rimaste senza posto
   }
   return p;
 }

@@ -3,7 +3,7 @@ import { FAM } from '../data/catalogo.js';
 import { S } from '../store.js';
 import { $, esc, num } from '../util.js';
 import { add, nice, pd, today } from '../logic/date.js';
-import { BL, blockOf, bedArea, rot, secOf } from '../logic/rotazione.js';
+import { BL, blockOf, bedArea, lenOf, mixed, rot, secOf, totalArea } from '../logic/rotazione.js';
 import { activeOn, ops, tl } from '../logic/calendario.js';
 import { editBed } from './colture.js';
 import { nav } from '../nav.js';
@@ -23,7 +23,7 @@ export function renderCampo() {
     if (b % 5 === 1) tiles += `${b > 1 ? '</div></div>' : ''}<div class="sec"><h3>Settore ${secOf(b)} <span class="muted">aiuole ${b}–${Math.min(b + 4, S.cfg.beds)}</span></h3><div class="beds">`;
     const a = activeOn(b, d); if (a.length) busy++;
     const x = a[0], bl = blockOf(b), rf = FAM[rot(bl, y)][1];
-    tiles += `<button type="button" class="bed${x ? ' full' : ''}${selBed === b ? ' sel' : ''}" data-bed="${b}" style="border-left:6px solid ${rf};${x ? 'background:' + FAM[x.t.c.f][1] : ''}"><small>${b} · ${BL[bl]}</small><b>${x ? esc(x.p.crop) + (x.p.cv ? ' ' + esc(x.p.cv) : '') + (a.length > 1 ? ' +' + (a.length - 1) : '') : 'Libera'}</b></button>`;
+    tiles += `<button type="button" class="bed${x ? ' full' : ''}${selBed === b ? ' sel' : ''}" data-bed="${b}" style="border-left:6px solid ${rf};${x ? 'background:' + FAM[x.t.c.f][1] : ''}"><small>${b} · ${BL[bl]}${mixed() ? ` · ${num(lenOf(b), 1)} m` : ''}</small><b>${x ? esc(x.p.crop) + (x.p.cv ? ' ' + esc(x.p.cv) : '') + (a.length > 1 ? ' +' + (a.length - 1) : '') : 'Libera'}</b></button>`;
   }
   tiles += '</div></div>';
   const adj = [];
@@ -36,7 +36,7 @@ export function renderCampo() {
   <p class="muted">Aiuole in ordine di campo, a gruppi di 5 per settore. Ogni settore contiene un'aiuola per blocco: i blocchi si alternano (A, B, C, D, E, A…): il bordo sinistro indica il gruppo previsto, così due aiuole vicine non ospitano mai la stessa famiglia.</p>
   ${adj.length ? `<p class="warn">Stessa famiglia in aiuole vicine il ${nice(d)}: ${adj.join(', ')}.</p>` : ''}
   ${tiles}</div>`;
-  $('#campoFigs').innerHTML = `<div class="fig"><b>${S.cfg.beds}</b><span>aiuole da ${num(bedArea(), 2)} m²</span></div><div class="fig"><b>${num(S.cfg.beds * bedArea())} m²</b><span>superficie coltivata</span></div><div class="fig"><b>${busy}</b><span>aiuole occupate il ${nice(d)}</span></div>`;
+  $('#campoFigs').innerHTML = `<div class="fig"><b>${S.cfg.beds}</b><span>aiuole${mixed() ? ': ' + S.cfg.types.map(t => `${t[0]} da ${num(t[1], 1)} m`).join(', ') : ` da ${num(bedArea(), 2)} m²`}</span></div><div class="fig"><b>${num(totalArea())} m²</b><span>superficie coltivata</span></div><div class="fig"><b>${busy}</b><span>aiuole occupate il ${nice(d)}</span></div>`;
   if (selBed) renderBed(selBed);
 }
 
@@ -49,8 +49,8 @@ function renderBed(b) {
   const s = k => lg.filter(l => l.t === k).reduce((a, l) => a + (+l.q || 0), 0);
   box.hidden = false;
   box.innerHTML = `<h2 style="font-size:28px">Aiuola ${b} · settore ${secOf(b)} · blocco ${BL[bl]}</h2>
-  <p class="muted">${(z => z ? `Zona <b>${esc(z)}</b> · ` : '')(S.features.find(f => f.kind === 'bed' && +f.props?.bed === b && f.props?.zone)?.props.zone)}Famiglia prevista nel ${y}: <b>${FAM[rot(bl, y)][0]}</b> · ${num(bedArea(), 2)} m²</p>
-  <div class="figs"><div class="fig"><b>${num(s('irr') + s('fert'))} L</b><span>acqua</span></div><div class="fig"><b>${num(s('racc'), 1)} kg</b><span>raccolto</span></div><div class="fig"><b>${num(s('vend'), 2)} €</b><span>incasso · ${num(s('vend') / bedArea(), 2)} €/m²</span></div></div>
+  <p class="muted">${(z => z ? `Zona <b>${esc(z)}</b> · ` : '')(S.features.find(f => f.kind === 'bed' && +f.props?.bed === b && f.props?.zone)?.props.zone)}Famiglia prevista nel ${y}: <b>${FAM[rot(bl, y)][0]}</b> · ${num(lenOf(b), 1)} × ${num(S.cfg.wid, 2)} m = ${num(bedArea(b), 2)} m²</p>
+  <div class="figs"><div class="fig"><b>${num(s('irr') + s('fert'))} L</b><span>acqua</span></div><div class="fig"><b>${num(s('racc'), 1)} kg</b><span>raccolto</span></div><div class="fig"><b>${num(s('vend'), 2)} €</b><span>incasso · ${num(s('vend') / bedArea(b), 2)} €/m²</span></div></div>
   ${ps.length ? '<ul>' + ps.map(x => { const nx = ops(x.t.c).map(o => [add(x.p.date, o[0]), o[1]]).find(o => o[0] >= today()); return `<li><b>${esc(x.p.crop)}${x.p.cv ? ' ' + esc(x.p.cv) : ''}</b>${x.p.n ? ` (${num(x.p.n)} piante)` : ''}: in campo ${nice(x.t.field)}, raccolta ${nice(x.t.hs)} → ${nice(x.t.he)}${nx ? `<br><span class="muted">Prossima lavorazione ${nice(nx[0])}: ${esc(nx[1])}</span>` : ''}</li>`; }).join('') + '</ul>' : '<p class="muted">Nessuna coltura pianificata.</p>'}
   <div class="row"><button type="button" class="pri" id="bedAdd">Pianifica una coltura qui</button><button type="button" id="bedLog">Registra un dato</button>${S.features.some(f => f.kind === 'bed' && +f.props?.bed === b) ? '<button type="button" id="bedMap">Mostra sulla mappa</button>' : ''}</div>`;
   $('#bedAdd').onclick = () => editBed(b, $('#campoData').value || today());

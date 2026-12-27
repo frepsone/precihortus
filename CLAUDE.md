@@ -39,6 +39,15 @@ Nel legacy i dati si salvano con `claude.use("db")`, che **fuori da Claude non e
 5. **Più siti.** Più terreni separati (orto di Sabbiuno, azienda di Guiglia), ciascuno con la sua mappa e il suo piano. **Pendenza** (deciso con l'utente): campo "pendenza %" su aree e aiuole, superficie reale = pianta × √(1+p²), correzione di ala gocciolante e lunghezze lungo la pendenza; poi eventualmente pendenza automatica dal DTM regionale (verificare servizio e licenza sul Geoportale). Le misure attuali sono in pianta (come catasto e PAC).
 6. **Dopo:** fertilizzazione da analisi del suolo, dati da sensori (ESP32 → Supabase), catalogo colture modificabile.
 
+## Piano di Aquatilia con costi e ricavi (dal 27/12/2026, una fase alla volta)
+
+`legacy-v2/index.html` è la versione più recente dell'app fatta in Claude: da lì si portano `genPlan(y)` e `TPL` con gli stessi valori.
+
+- **A. Terreni e aiuole di più lunghezze.** Fatta: `types` (`[[quante, lunghezza], …]`) e `cor` (corridoio) stanno in `sites.props`; per le misure usare sempre `lenOf(b)`, `bedArea(b)`, `totalArea()`, `plantsPerBed(c, b)`, mai `S.cfg.len`.
+- **B. Bozza automatica del piano.** Righe con `gen: anno`; l'id comincia con `g<anno>_` (così non serve una colonna nuova in Supabase). Conferma con un riquadro nella pagina, non `confirm()`.
+- **C. Economia.** Parametri per terreno, tutti modificabili. Mai numeri inventati: ogni valore predefinito dice da dove viene ed è "da verificare" finché l'utente non lo conferma.
+- **D. Controllo finale** con conti a mano su 2-3 colture ed elenco dei valori da verificare.
+
 ## Regole di lavoro
 
 - Commit piccoli con messaggi chiari in italiano.

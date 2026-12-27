@@ -40,7 +40,7 @@ function figures(plants, logs) {
   const s = k => logs.filter(l => l.t === k).reduce((a, l) => a + (+l.q || 0), 0);
   const kgSold = logs.filter(l => l.t === 'vend').reduce((a, l) => a + (+l.kg || 0), 0);
   const eurWithKg = logs.filter(l => l.t === 'vend' && +l.kg > 0).reduce((a, l) => a + (+l.q || 0), 0);
-  const m2 = plants.reduce((a, p) => a + shareOf(p), 0) * bedArea();
+  const m2 = plants.reduce((a, p) => a + shareOf(p) * bedArea(p.bed), 0);
   const nPl = plants.reduce((a, p) => a + plantsOf(p), 0);
   const kg = s('racc'), waste = s('scarto'), eur = s('vend'), water = s('irr') + s('fert');
   return {

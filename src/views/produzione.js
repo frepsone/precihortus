@@ -65,7 +65,8 @@ function render() {
   if (!p) { $('#qOut').innerHTML = '<p class="muted">Compila kg a settimana, periodo e resa per pianta.</p>'; return; }
   assignBeds(p);
   const word = p.c.m === 'T' ? 'trapiantare' : 'seminare (piante da ottenere)';
-  const miss = p.batches.reduce((s, b) => s + b.missing, 0);
+  const miss = p.batches.reduce((s, b) => s + b.left, 0);
+  const lens = [...new Set(S.cfg.types.map(t => t[1]))], per = l => p.c.file * Math.floor(Math.round(l * 100) / p.c.dist);
   $('#qOut').innerHTML = `
   <div class="figs">
     <div class="fig"><b>${p.batches.length}</b><span>lotti, uno ogni ${p.i} giorni</span></div>
@@ -73,12 +74,12 @@ function render() {
     <div class="fig"><b>${num(p.totalPlants)}</b><span>piante in totale</span></div>
     <div class="fig"><b>${num(p.minWeek, 1)} kg</b><span>vendibili a settimana, minimo (obiettivo ${num(+$('#qKg').value, 1)})</span></div>
   </div>
-  <p class="muted" style="font-size:13px">Raccolto lordo necessario: ${num(p.gross, 1)} kg a settimana (con ${num(+$('#qWaste').value || 0)}% di scarto). Piante in più per le fallanze: ${num(p.trans - p.prod)} per lotto. Un'aiuola da ${num(S.cfg.len)} m ne contiene ${num(p.ppb)} (${p.c.file} file a ${p.c.dist} cm).
+  <p class="muted" style="font-size:13px">Raccolto lordo necessario: ${num(p.gross, 1)} kg a settimana (con ${num(+$('#qWaste').value || 0)}% di scarto). Piante in più per le fallanze: ${num(p.trans - p.prod)} per lotto. ${lens.length ? `Un'aiuola da ${lens.map(l => `${num(l, 1)} m ne contiene ${num(per(l))}`).join(', da ')}` : 'Nessuna aiuola nel piano'} (${p.c.file} file a ${p.c.dist} cm).
   ${p.w - p.i > 0 ? `I primi lotti partono prima, così la produzione è piena già dal ${nice($('#qFrom').value)}: prima e dopo il periodo si raccoglie anche qualcosa in più.` : ''}</p>
   <div class="scroll"><table class="stack"><thead><tr><th>Lotto</th>${p.c.m === 'T' && p.c.v ? '<th>Semina in vivaio</th>' : ''}<th>${p.c.m === 'T' ? 'Trapianto' : 'Semina'}</th><th>Raccolta</th><th>Piante</th><th>Aiuole</th></tr></thead><tbody>
-  ${p.batches.map((b, k) => `<tr><td>${k + 1}</td>${p.c.m === 'T' && p.c.v ? `<td>${nice(b.viv)}</td>` : ''}<td>${nice(b.field)}${b.warn.length ? `<br><span class="warn">${b.warn.join('; ')}</span>` : ''}</td><td>${nice(b.hs)} → ${nice(b.he)}</td><td>${num(b.trans)}</td><td>${b.bedList.length ? b.bedList.join(', ') : '—'}${b.missing ? `<br><span class="warn">mancano ${b.missing} aiuole libere</span>` : ''}${b.trans < p.ppb ? `<br><span class="muted">${num(b.trans / p.ppb * 100)}% dell'aiuola</span>` : ''}</td></tr>`).join('')}
+  ${p.batches.map((b, k) => `<tr><td>${k + 1}</td>${p.c.m === 'T' && p.c.v ? `<td>${nice(b.viv)}</td>` : ''}<td>${nice(b.field)}${b.warn.length ? `<br><span class="warn">${b.warn.join('; ')}</span>` : ''}</td><td>${nice(b.hs)} → ${nice(b.he)}</td><td>${num(b.trans)}</td><td>${b.bedList.length ? b.bedList.join(', ') : '—'}${b.left ? `<br><span class="warn">manca il posto per ${num(b.left)} piante</span>` : ''}${b.alloc.length === 1 && b.alloc[0].n < b.alloc[0].cap ? `<br><span class="muted">${num(b.alloc[0].n / b.alloc[0].cap * 100)}% dell'aiuola</span>` : ''}</td></tr>`).join('')}
   </tbody></table></div>
-  <p class="muted" style="font-size:13px">Aiuole scelte tra quelle del gruppo di rotazione giusto (${FAM[p.c.f][0]}) e libere in quel periodo.${miss ? ` <span class="warn">Per ${miss} aiuole non c'è posto: allunga l'intervallo, riduci l'obiettivo o aumenta le aiuole in Impostazioni.</span>` : ''}</p>
+  <p class="muted" style="font-size:13px">Aiuole scelte tra quelle del gruppo di rotazione giusto (${FAM[p.c.f][0]}) e libere in quel periodo.${miss ? ` <span class="warn">Per ${num(miss)} piante non c'è posto: allunga l'intervallo, riduci l'obiettivo o aumenta le aiuole in Impostazioni.</span>` : ''}</p>
   <div class="row"><button type="button" class="pri" id="qAdd">Aggiungi al piano (${p.batches.reduce((s, b) => s + b.bedList.length, 0)} colture)</button></div>`;
   $('#qAdd').onclick = addToPlan;
 }
@@ -87,7 +88,7 @@ function addToPlan() {
   const p = last; if (!p) return;
   const crop = $('#qCrop').value, cv = $('#qCv').value;
   // le piante del lotto vanno nelle aiuole una dopo l'altra: l'ultima può essere occupata solo in parte
-  const list = p.batches.flatMap(b => { let left = b.trans; return b.bedList.map(bed => { const n = Math.min(left, p.ppb); left -= n; return { k: 'p', id: 'p_' + uid() + bed, bed, crop, cv, date: b.field, ...(n < p.ppb ? { n } : {}) }; }); });
+  const list = p.batches.flatMap(b => b.alloc.map(({ bed, n, cap }) => ({ k: 'p', id: 'p_' + uid() + bed, bed, crop, cv, date: b.field, ...(n < cap ? { n } : {}) })));
   if (!list.length) return;
   if (!confirm(`Aggiungo al piano ${list.length} colture di ${crop}${cv ? ' ' + cv : ''} (${p.batches.length} lotti)?`)) return;
   addPlants(list);

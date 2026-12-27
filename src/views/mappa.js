@@ -10,7 +10,7 @@ import { FAM } from '../data/catalogo.js';
 import { S, removeFeature, removeFeatures, saveFeature, saveFeatures } from '../store.js';
 import { $, esc, num, uid } from '../util.js';
 import { nice, pd, today } from '../logic/date.js';
-import { BL, blockOf, rot, secOf } from '../logic/rotazione.js';
+import { BL, blockOf, lenOf, rot, secOf } from '../logic/rotazione.js';
 import { activeOn } from '../logic/calendario.js';
 import { area, bedSeries, fillBeds, length, longestSide, longestSideAzimuth, pointInPolygon, toLonLat, toXY } from '../logic/geo.js';
 import { autoStep, contours, grid, stats } from '../logic/rilievo.js';
@@ -641,8 +641,9 @@ function openSeries() {
   closeFill(); closeGroup(); stopModes(); select(null);
   if (gen) return;
   gen = { origin: null, marker: null, preview: L.featureGroup().addTo(map) };
-  $('#sW').value = S.cfg.wid; $('#sL').value = S.cfg.len;
+  $('#sW').value = S.cfg.wid; $('#sC').value = S.cfg.cor;
   $('#sFirst').value = nextBedNumber() || 1;
+  $('#sL').value = lenOf(+$('#sFirst').value);
   $('#sN').value = Math.min(10, Math.max(1, S.cfg.beds - (+$('#sFirst').value) + 1));
   $('#mapSeries').hidden = false;
   const c = map.getCenter();
@@ -697,6 +698,10 @@ function previewSeries() {
   const tot = p.n * p.width + (p.n - 1) * p.corridor;
   let msg = `Aiuole ${p.first}–${last}: occupano ${num(tot, 2)} × ${num(p.length, 1)} m (${num(tot * p.length)} m²), ${num(p.n * p.width * p.length)} m² coltivati.`;
   if (last > S.cfg.beds) msg += ` <span class="warn">Il piano ha solo ${S.cfg.beds} aiuole: aumenta il numero in Impostazioni.</span>`;
+  // lunghezza diversa da quella del piano (Impostazioni) per qualche aiuola della serie
+  const diff = [];
+  for (let b = p.first; b <= Math.min(last, S.cfg.beds); b++) if (Math.abs(lenOf(b) - p.length) > 0.01) diff.push(b);
+  if (diff.length) msg += ` <span class="warn">Nel piano ${diff.length === 1 ? `l'aiuola ${diff[0]} è lunga` : `le aiuole da ${diff[0]} a ${diff.at(-1)} sono lunghe`} ${[...new Set(diff.map(b => num(lenOf(b), 1)))].join(' e ')} m: crea una serie per ogni lunghezza.</span>`;
   if (dup.length) msg += ` <span class="warn">Sulla mappa ci sono già le aiuole ${dup.join(', ')}.</span>`;
   $('#sMsg').innerHTML = msg;
   $('#sAv').textContent = p.angle + '°';
@@ -715,7 +720,7 @@ function openFill(id) {
   closeSeries(); closeGroup(); stopModes();
   if (fill) closeFill();
   fill = { id, preview: L.featureGroup().addTo(map) };
-  $('#fW').value = S.cfg.wid; $('#fDrip').value = 2;
+  $('#fW').value = S.cfg.wid; $('#fC').value = S.cfg.cor; $('#fDrip').value = 2;
   $('#fFirst').value = nextBedNumber() || 1;
   $('#fA').value = Math.round(longestSideAzimuth(f.geom) ?? 0) % 180;
   $('#fZone').value = f.kind === 'plot' && f.name ? f.name : '';
@@ -735,7 +740,7 @@ function closeFill() {
 function fillParams() {
   const n = (sel, d) => ($(sel).value === '' ? d : Math.max(0, +$(sel).value));
   return {
-    width: Math.max(.1, n('#fW', .75)), corridor: n('#fC', .45), margin: n('#fM', .5),
+    width: Math.max(.1, n('#fW', .75)), corridor: n('#fC', S.cfg.cor), margin: n('#fM', .5),
     angle: ((+$('#fA').value || 0) % 360 + 360) % 360, maxLen: n('#fMax', 0), cross: n('#fX', 1), minLen: Math.max(.5, n('#fMin', 2)),
     first: Math.max(1, +$('#fFirst').value | 0), drip: n('#fDrip', 2), zone: $('#fZone').value.trim(),
   };
@@ -816,7 +821,7 @@ function findSeries() {
     list.forEach(b => { b.pv = b.c[0] * v[0] + b.c[1] * v[1]; });
     list.sort((a, b) => a.pv - b.pv);
     const n = list.length;
-    const step = n > 1 ? (list[n - 1].pv - list[0].pv) / (n - 1) : list[0].wid + 0.45;
+    const step = n > 1 ? (list[n - 1].pv - list[0].pv) / (n - 1) : list[0].wid + S.cfg.cor;
     return { o, list, v, step };
   });
 }
@@ -906,7 +911,7 @@ function groupShape(beds) {
   const n = info.length, mean = k => info.reduce((s, x) => s + x[k], 0) / n;
   const center = [info.reduce((s, x) => s + x.c[0], 0) / n, info.reduce((s, x) => s + x.c[1], 0) / n];
   const width = mean('wid'), len = mean('len');
-  const corridor = n > 1 ? Math.max(0, (info[n - 1].pv - info[0].pv) / (n - 1) - width) : 0.45;
+  const corridor = n > 1 ? Math.max(0, (info[n - 1].pv - info[0].pv) / (n - 1) - width) : S.cfg.cor;
   return { o, info, angle, u, v, center, width, len, corridor };
 }
 
@@ -1272,6 +1277,7 @@ export function showMappa() {
     initRelief();
     $('#sClose').addEventListener('click', closeSeries);
     $('#sCreate').addEventListener('click', createSeries);
+    $('#sFirst').addEventListener('input', () => { if (+$('#sFirst').value > 0) $('#sL').value = lenOf(+$('#sFirst').value); });
     ['#sN', '#sW', '#sL', '#sC', '#sA', '#sFirst', '#sDrip', '#sSec'].forEach(s => $(s).addEventListener('input', previewSeries));
     initMap();
     initGps();

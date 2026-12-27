@@ -4,7 +4,7 @@ import { candidates, cropOf } from '../logic/rese.js';
 import { S, addLog, removeLog } from '../store.js';
 import { $, esc, num, status, uid } from '../util.js';
 import { nice, today } from '../logic/date.js';
-import { bedArea } from '../logic/rotazione.js';
+import { bedArea, totalArea } from '../logic/rotazione.js';
 import { area as areaOf, bedAt, pointInPolygon } from '../logic/geo.js';
 import { areaLabel, loggable } from '../data/aree.js';
 import { GPS_NOTE, accLevel, errorText, getPosition } from '../logic/gps.js';
@@ -73,12 +73,12 @@ const where = l => {
 export function renderLog() {
   fillCrop();
   const tot = k => S.logs.filter(l => l.t === k).reduce((a, l) => a + (+l.q || 0), 0);
-  const area = S.cfg.beds * bedArea();
+  const area = totalArea();
   $('#lFigs').innerHTML = `<div class="fig"><b>${num(tot('irr') + tot('fert'))} L</b><span>acqua totale</span></div><div class="fig"><b>${num(tot('racc'), 1)} kg</b><span>raccolto totale</span></div><div class="fig"><b>${num(tot('vend'), 2)} €</b><span>incassato</span></div><div class="fig"><b>${num(tot('vend') / (area || 1), 2)} €/m²</b><span>resa economica media</span></div>`;
   const beds = [...new Set(S.logs.map(l => +l.bed).filter(b => b > 0))].sort((a, b) => a - b);
   const by = (b, k) => S.logs.filter(l => +l.bed === b && l.t === k).reduce((a, l) => a + (+l.q || 0), 0);
   $('#sumTab').innerHTML = '<thead><tr><th>Aiuola</th><th>Acqua L</th><th>Raccolto kg</th><th>Incasso €</th><th>€/m²</th><th>L per kg</th></tr></thead><tbody>' +
-    (beds.length ? beds.map(b => { const w = by(b, 'irr') + by(b, 'fert'), k = by(b, 'racc'), v = by(b, 'vend'); return `<tr><td>${b}</td><td>${num(w)}</td><td>${num(k, 1)}</td><td>${num(v, 2)}</td><td>${num(v / bedArea(), 2)}</td><td>${k ? num(w / k, 1) : ''}</td></tr>`; }).join('') : '<tr><td colspan="6" class="muted">I dati compaiono quando registri acqua, raccolti o vendite su un\'aiuola.</td></tr>') + '</tbody>';
+    (beds.length ? beds.map(b => { const w = by(b, 'irr') + by(b, 'fert'), k = by(b, 'racc'), v = by(b, 'vend'); return `<tr><td>${b}</td><td>${num(w)}</td><td>${num(k, 1)}</td><td>${num(v, 2)}</td><td>${num(v / bedArea(b), 2)}</td><td>${k ? num(w / k, 1) : ''}</td></tr>`; }).join('') : '<tr><td colspan="6" class="muted">I dati compaiono quando registri acqua, raccolti o vendite su un\'aiuola.</td></tr>') + '</tbody>';
   // Riepilogo per appezzamento (campi, frutteti…): per ettaro, con la superficie della mappa
   const ars = loggable(S.features).filter(f => S.logs.some(l => l.feat === f.id));
   const byF = (id, k) => S.logs.filter(l => l.feat === id && l.t === k).reduce((a, l) => a + (+l.q || 0), 0);
