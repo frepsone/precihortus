@@ -7,7 +7,7 @@ import { $, esc, num, status } from '../util.js';
 import { dripTxt } from '../logic/calendario.js';
 import { MN, nice, pd, today } from '../logic/date.js';
 import { BL, blockOf, lenOf, secOf, totalArea } from '../logic/rotazione.js';
-import { FIX, GROUPS, budget, ecoYears, gen, groupBy, isBio, par, perBed, refLen, setGen, setPar, sum, toCheck, unitOf, weeks } from '../logic/economia.js';
+import { FIX, ownHours, GROUPS, budget, ecoYears, gen, groupBy, isBio, par, perBed, refLen, setGen, setPar, sum, toCheck, unitOf, weeks } from '../logic/economia.js';
 
 const f = { year: null, sc: 'm', by: 'crop' };
 let formKey = '', last = null;
@@ -22,6 +22,7 @@ const fig = (v, l, w) => `<div class="fig"><b${w ? ' class="neg"' : ''}>${v}</b>
 function notes(b, t) {
   const n = [], noPrice = [...new Set(b.rows.filter(r => r.miss.has('pi') || r.miss.has('pd')).map(r => r.p.crop))];
   if (t.miss.size || b.missG.length) n.push(`<b>Conto incompleto.</b> I dati che mancano valgono zero, quindi costi e margini qui sotto non sono ancora attendibili. Mancano: ${esc([missTxt(t.miss), b.missG.length ? 'spese generali (' + b.missG.map(k => GEN_P.find(p => p.k === k).l.toLowerCase()).join(', ') + ')' : ''].filter(Boolean).join(', '))}.`);
+  if (!ownHours()) n.push('Non so quante ore lavorate voi, quindi conto <b>tutte le ore come assunte</b>. Scrivi quante persone siete in <a href="#calendario">Calendario, Ore e persone</a>.');
   if (noPrice.length) n.push(`Senza un prezzo di vendita il ricavo è contato zero per: ${esc(noPrice.join(', '))}.`);
   if (!isBio() && b.rows.some(r => !r.miss.has('pi') && !par(r.p.crop, r.p.cv, 'pi').own && par(r.p.crop, r.p.cv, 'dir').v < 100)) n.push('I prezzi predefiniti sono medie nazionali ISMEA dell\'ultimo anno, all\'origine: a Bologna e per piccole quantità possono essere diversi. Sostituiscili con i tuoi appena li hai.');
   if (isBio() && b.rows.some(r => !par(r.p.crop, r.p.cv, 'pi').own && par(r.p.crop, r.p.cv, 'pi').v != null && par(r.p.crop, r.p.cv, 'dir').v < 100)) n.push('I prezzi all\'ingrosso predefiniti sono del listino <b>biologico</b>: valgono solo se vendi prodotto certificato. In convenzionale i prezzi sono di solito molto più bassi: scrivi i tuoi.');
@@ -30,8 +31,8 @@ function notes(b, t) {
 function table(rows, by) {
   const g = groupBy(rows, by);
   g.sort((a, b) => by === 'crop' ? b.gm - a.gm : a.first - b.first);
-  return `<div class="scroll"><table class="stack"><thead><tr><th>${GROUPS[by][0]}</th><th>Quantità vendibile</th><th>PLV</th><th>Costi diretti</th><th>Ore</th><th>Manodopera</th><th>Margine lordo</th><th>Margine per m²</th><th>Resa di un'ora di lavoro</th><th>Prezzo di pareggio</th></tr></thead><tbody>${g.map(r =>
-    `<tr><td>${by === 'crop' ? `<span class="tag" style="background:${FAM[C[r.key].f][1]}">${esc(r.key)}</span>` : `<b>${esc(r.key)}</b>`} <span class="muted">${r.n} ${r.n === 1 ? 'riga' : 'righe'}, ${num(r.land)} m²</span></td><td>${qty(r)}</td><td>${r.miss.has('pi') || r.miss.has('pd') ? '<span class="warn">prezzo mancante</span>' + (r.plv ? ' ' + eur(r.plv) : '') : eur(r.plv)}</td><td>${eur(r.direct)}</td><td>${num(r.hours)}</td><td>${r.miss.has('wage') ? '—' : eur(r.lab)}</td><td><b>${r.miss.has('pi') || r.miss.has('pd') ? '—' : eur(r.gm)}</b>${r.miss.size ? ' <span class="muted">incompleto</span>' : ''}</td><td>${r.gmM2 == null || r.miss.has('pi') || r.miss.has('pd') ? '—' : e2(r.gmM2)}</td><td>${r.perH == null || r.miss.has('pi') || r.miss.has('pd') ? '—' : e2(r.perH)}</td><td>${r.be == null ? '—' : e2(r.be) + '/' + r.beU}</td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="scroll"><table class="stack"><thead><tr><th>${GROUPS[by][0]}</th><th>Quantità vendibile</th><th>PLV</th><th>Costi diretti</th><th>Ore</th><th>Ore assunti</th><th>Costo assunti</th><th>Margine lordo</th><th>Margine per m²</th><th>Resa di un'ora di lavoro</th><th>Prezzo di pareggio</th></tr></thead><tbody>${g.map(r =>
+    `<tr><td>${by === 'crop' ? `<span class="tag" style="background:${FAM[C[r.key].f][1]}">${esc(r.key)}</span>` : `<b>${esc(r.key)}</b>`} <span class="muted">${r.n} ${r.n === 1 ? 'riga' : 'righe'}, ${num(r.land)} m²</span></td><td>${qty(r)}</td><td>${r.miss.has('pi') || r.miss.has('pd') ? '<span class="warn">prezzo mancante</span>' + (r.plv ? ' ' + eur(r.plv) : '') : eur(r.plv)}</td><td>${eur(r.direct)}</td><td>${num(r.hours)}</td><td>${num(r.hired)}</td><td>${r.miss.has('wage') ? '—' : eur(r.lab)}</td><td><b>${r.miss.has('pi') || r.miss.has('pd') ? '—' : eur(r.gm)}</b>${r.miss.size ? ' <span class="muted">incompleto</span>' : ''}</td><td>${r.gmM2 == null || r.miss.has('pi') || r.miss.has('pd') ? '—' : e2(r.gmM2)}</td><td>${r.perH == null || r.miss.has('pi') || r.miss.has('pd') ? '—' : e2(r.perH)}</td><td>${r.be == null ? '—' : e2(r.be) + '/' + r.beU}</td></tr>`).join('')}</tbody></table></div>`;
 }
 // Barre del margine lordo per coltura: a destra dello zero se positivo, a sinistra se negativo
 function bars(rows) {
@@ -60,7 +61,7 @@ function scenTab() {
   const sg = x => (x > 0 ? '+' : x < 0 ? '−' : '') + num(Math.abs(x)) + '%';
   return `<div class="scroll"><table class="stack"><thead><tr><th>Scenario</th><th>PLV</th><th>Margine lordo</th><th>Margine netto</th></tr></thead><tbody>${s.map(([k, t, n]) => `<tr><td><b>${SCEN[k]}</b> <span class="muted">resa ${sg(g(k + 'Y'))}, prezzo ${sg(g(k + 'P'))}</span></td><td>${eur(t.plv)}</td><td>${eur(t.gm)}</td><td><b>${eur(n)}</b></td></tr>`).join('')}</tbody></table></div>`;
 }
-const costs = (b, t) => [['Piantine, semi e tuberi', t.cost.pia], ['Concimazione', t.cost.conc], ['Difesa', t.cost.dif], ['Acqua ed energia', t.cost.acq], ['Materiali', t.cost.mat], ['Manodopera', t.lab], ['Spese generali', b.fixed]];
+const costs = (b, t) => [['Piantine, semi e tuberi', t.cost.pia], ['Concimazione', t.cost.conc], ['Difesa', t.cost.dif], ['Acqua ed energia', t.cost.acq], ['Materiali', t.cost.mat], ['Operai assunti', t.lab], ['Spese generali', b.fixed]];
 const alaTxt = b => `Ala gocciolante calcolata dal piano: <b>${num(b.ala.m)} m</b> (${Object.entries(b.ala.n).map(([n, k]) => `${k} ${k === 1 ? 'aiuola' : 'aiuole'} con ${dripTxt(+n)}`).join(', ')}).`;
 function checkTab(b) {
   const l = toCheck(b), m = l.filter(x => x.miss.length), d = l.filter(x => x.def.length);
@@ -81,9 +82,9 @@ function renderOut() {
   const det = (id, title, body, dflt) => `<details data-d="${id}"${open.has(id) || (dflt && !$('#ecOut').dataset.ready) ? ' open' : ''}><summary><b>${title}</b></summary>${body}</details>`;
   const inc = t.miss.size || b.missG.length ? ' <em class="inc">incompleto</em>' : '';
   $('#ecOut').innerHTML = nt.map(x => `<p class="warnbox">${x}</p>`).join('') + `
-  <div class="figs">${fig(eur(t.plv), 'PLV (ricavi)' + (t.miss.has('pi') || t.miss.has('pd') ? inc : ''))}${fig(eur(t.direct), 'costi diretti' + ([...t.miss].some(k => !['pi', 'pd', 'wage'].includes(k)) ? inc : ''))}${fig(t.miss.has('wage') ? '—' : eur(t.lab), `manodopera, ${num(t.hours)} ore`)}${fig(eur(t.gm), 'margine lordo' + inc, t.gm < 0)}${fig(eur(b.fixed), 'spese generali' + (b.missG.length ? inc : ''))}${fig(eur(net), 'margine netto' + inc, net < 0)}
-  ${fig(q ? e2(net / q) : '—', 'margine netto per m² coltivato' + inc, net < 0)}${fig(t.perH == null ? '—' : e2(t.perH), 'resa di un\'ora di lavoro' + inc)}</div>
-  <p class="muted" style="font-size:13px">${b.rows.length} colture con raccolta che inizia nel ${f.year}. Margine lordo = PLV − costi diretti − manodopera. Resa di un'ora = (PLV − costi diretti) ÷ ore: se è più bassa del costo orario, la coltura non ripaga il lavoro. Prezzo di pareggio: quello che copre tutti i costi.${b.orphan ? ` Vendite del ${f.year} non collegate a una coltura: ${eur(b.orphan)}.` : ''}</p>
+  <div class="figs">${fig(eur(t.plv), 'PLV (ricavi)' + (t.miss.has('pi') || t.miss.has('pd') ? inc : ''))}${fig(eur(t.direct), 'costi diretti' + ([...t.miss].some(k => !['pi', 'pd', 'wage'].includes(k)) ? inc : ''))}${fig(t.miss.has('wage') ? '—' : eur(t.lab), `operai assunti, ${num(t.hired)} ore`)}${fig(eur(t.gm), 'margine lordo' + inc, t.gm < 0)}${fig(eur(b.fixed), 'spese generali' + (b.missG.length ? inc : ''))}${fig(eur(net), 'margine netto' + inc, net < 0)}
+  ${fig(q ? e2(net / q) : '—', 'margine netto per m² coltivato' + inc, net < 0)}${fig(t.perH == null ? '—' : e2(t.perH), 'resa di un\'ora di lavoro, vostra o assunta' + inc)}${ownHours() ? fig(t.perOwn == null ? '—' : e2(t.perOwn), `vi resta per ogni ora vostra (${num(t.own)} ore)` + inc, t.perOwn < 0) : ''}</div>
+  <p class="muted" style="font-size:13px">${b.rows.length} colture con raccolta che inizia nel ${f.year}. Margine lordo = PLV − costi diretti − operai assunti: le ore vostre non sono una spesa. Resa di un'ora = (PLV − costi diretti) ÷ ore: se è più bassa del costo orario, la coltura non ripaga un operaio. Quello che resta per ogni ora vostra è il margine netto ÷ le ore vostre. Prezzo di pareggio: quello che copre tutti i costi.${b.orphan ? ` Vendite del ${f.year} non collegate a una coltura: ${eur(b.orphan)}.` : ''}</p>
   ${det('sc', 'Scenari', scenTab(), 1)}
   ${det('ma', 'Margine lordo per coltura', bars(b.rows), 1)}
   ${det('ta', 'Tabella dei conti', `<div class="row"><div><label for="ecBy">Raggruppa per</label><select id="ecBy">${Object.entries(GROUPS).map(([k, [l]]) => `<option value="${k}"${k === f.by ? ' selected' : ''}>${l}</option>`).join('')}</select></div></div>` + table(b.rows, f.by))}
@@ -140,10 +141,10 @@ export function renderEconomia() {
 /* ---------- Stampa e CSV ---------- */
 const n2 = x => x == null ? '' : String(Math.round(x * 100) / 100).replace('.', ',');
 export function csv(b) {
-  const h = ['Aiuola', 'Settore', 'Blocco', 'Lunghezza m', 'Coltura', 'Cultivar', 'In campo', 'Inizio raccolta', 'Fine raccolta', 'Piante', 'Ali gocciolanti', 'Quantità vendibile', 'Unità', 'Prezzo medio', 'PLV', 'Piantine e semi', 'Concimazione', 'Difesa', 'Acqua', 'Materiali', 'Costi diretti', 'Ore', 'Manodopera', 'Margine lordo', 'Quota spese generali', 'Margine netto', 'Raccolto vero kg', 'Incasso vero', 'Dati mancanti'];
+  const h = ['Aiuola', 'Settore', 'Blocco', 'Lunghezza m', 'Coltura', 'Cultivar', 'In campo', 'Inizio raccolta', 'Fine raccolta', 'Piante', 'Ali gocciolanti', 'Quantità vendibile', 'Unità', 'Prezzo medio', 'PLV', 'Piantine e semi', 'Concimazione', 'Difesa', 'Acqua', 'Materiali', 'Costi diretti', 'Ore', 'Ore assunti', 'Costo assunti', 'Margine lordo', 'Quota spese generali', 'Margine netto', 'Raccolto vero kg', 'Incasso vero', 'Dati mancanti'];
   // un testo che comincia con = + - @ verrebbe letto come formula dal foglio di calcolo
   const q = x => { let s = String(x ?? ''); if (/^[=+\-@\t]/.test(s) && !/^-?[\d,]+$/.test(s)) s = "'" + s; return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  return '\ufeff' + [h, ...b.rows.slice().sort((a, c) => a.p.bed - c.p.bed || (a.t.field < c.t.field ? -1 : 1)).map(r => [r.p.bed, secOf(r.p.bed), BL[blockOf(r.p.bed)], n2(lenOf(r.p.bed)), r.p.crop, r.p.cv || '', r.t.field, r.t.hs, r.t.he, r.plants, r.drip, n2(r.kg), r.u, r.miss.has('pi') || r.miss.has('pd') ? '' : n2(r.price), n2(r.plv), n2(r.cost.pia), n2(r.cost.conc), n2(r.cost.dif), n2(r.cost.acq), n2(r.cost.mat), n2(r.direct), n2(r.hours), n2(r.lab), n2(r.gm), n2(r.fix), n2(r.gm - r.fix), n2(r.real.kg), n2(r.real.eur), missTxt(r.miss)])].map(r => r.map(q).join(';')).join('\r\n');
+  return '\ufeff' + [h, ...b.rows.slice().sort((a, c) => a.p.bed - c.p.bed || (a.t.field < c.t.field ? -1 : 1)).map(r => [r.p.bed, secOf(r.p.bed), BL[blockOf(r.p.bed)], n2(lenOf(r.p.bed)), r.p.crop, r.p.cv || '', r.t.field, r.t.hs, r.t.he, r.plants, r.drip, n2(r.kg), r.u, r.miss.has('pi') || r.miss.has('pd') ? '' : n2(r.price), n2(r.plv), n2(r.cost.pia), n2(r.cost.conc), n2(r.cost.dif), n2(r.cost.acq), n2(r.cost.mat), n2(r.direct), n2(r.hours), n2(r.hired), n2(r.lab), n2(r.gm), n2(r.fix), n2(r.gm - r.fix), n2(r.real.kg), n2(r.real.eur), missTxt(r.miss)])].map(r => r.map(q).join(';')).join('\r\n');
 }
 function saveCsv() {
   const a = document.createElement('a'), name = siteName(S.site).toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -155,7 +156,7 @@ export function report() {
   const { b, t, net, nt, ck, ws } = last, mm = {};
   ws.forEach(w => { const k = w.d.slice(0, 7); (mm[k] ||= { h: 0, e: 0 }).h += w.h; mm[k].e += w.e; });
   return `<h1>${esc(siteName(S.site))}: conto economico ${f.year}</h1><p>Preventivo, scenario ${SCEN[f.sc].toLowerCase()}. ${S.cfg.beds} aiuole, ${num(totalArea())} m² coltivati. Stampato il ${pd(today()).toLocaleDateString('it-IT')}.</p>${nt.map(x => `<p class="warnbox">${x}</p>`).join('')}
-  <table><tbody><tr><td>PLV (ricavi)</td><td>${eur(t.plv)}</td></tr>${costs(b, t).map(([l, v]) => `<tr><td>− ${l}</td><td>${eur(v)}</td></tr>`).join('')}<tr><td><b>Margine netto</b></td><td><b>${eur(net)}</b></td></tr><tr><td>Ore di lavoro</td><td>${num(t.hours)}</td></tr></tbody></table><p>${alaTxt(b)}</p>
+  <table><tbody><tr><td>PLV (ricavi)</td><td>${eur(t.plv)}</td></tr>${costs(b, t).map(([l, v]) => `<tr><td>− ${l}</td><td>${eur(v)}</td></tr>`).join('')}<tr><td><b>Margine netto</b></td><td><b>${eur(net)}</b></td></tr><tr><td>Ore di lavoro</td><td>${num(t.hours)}, di cui ${num(t.hired)} di operai assunti</td></tr></tbody></table><p>${alaTxt(b)}</p>
   <h2>Scenari</h2>${scenTab()}<h2>Per coltura</h2>${table(b.rows, 'crop')}
   <h2>Ore e incassi per mese</h2><table><thead><tr><th>Mese</th><th>Ore</th><th>Incassi</th></tr></thead><tbody>${Object.entries(mm).map(([k, v]) => `<tr><td>${MN[+k.slice(5) - 1]} ${k.slice(0, 4)}</td><td>${num(v.h)}</td><td>${eur(v.e)}</td></tr>`).join('')}</tbody></table><p>Ogni settimana è contata nel mese del suo lunedì.</p>
   <h2>Valori mancanti o da verificare</h2>${ck.html}`;

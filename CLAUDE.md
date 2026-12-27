@@ -62,7 +62,7 @@ Nel legacy i dati si salvano con `claude.use("db")`, che **fuori da Claude non e
 - `data/lavoro.js`: tempi per operazione [veloce, medio, lento] con la fonte: bilanci KPU 2015 (ore per aiuola da 1,22 × 30,48 m) e rese di raccolta cronometrate Biopousses 2013-2014. Nessun tempo senza fonte: se manca, resta vuoto. `est` = preso da una specie simile.
 - `logic/lavoro.js`: `jobs(p, kg)` = lavori di una riga con date e ore; `staff(righe, anno, …)` = ore per settimana, ore scoperte, persone e spesa. `keyOf` riconosce le lavorazioni dal testo di `ops`: se cambi quei testi, controlla anche qui.
 - Impostazioni in `sites.props.lav`: `ppl`, `hw`, `wk`, `hand`, `rer`, `t` ("Specie|lavoro" = tempo dell'utente, in ore per metro, pianta o kg). Il costo orario è `eco.g.wage`.
-- Economia usa la somma dei tempi (circa 1.850 ore nel 2027), non più la tabella regionale per ettaro (circa 600), che si può riscegliere. Valgono prima le ore scritte dall'utente in Economia.
+- Economia usa la somma dei tempi (circa 1.850 ore nel 2027), non più la tabella regionale per ettaro (circa 600), che si può riscegliere. Valgono prima le ore scritte dall'utente in Economia. **Manodopera = solo gli assunti** (deciso il 27/12/2026): `budget` toglie settimana per settimana le ore coperte dall'azienda (`ppl` × `hw`); `perOwn` = margine netto per ora vostra. Senza `ppl` e `hw` tutte le ore contano come assunte, con avviso.
 - Registro: tipo `lav` con campo `job`; in Supabase va nella colonna `type` come `lav:racc`, senza migrazioni.
 
 ## Regole di lavoro

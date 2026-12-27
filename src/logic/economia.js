@@ -3,6 +3,8 @@
 // PLV = resa (kg/m² di campo) × superficie di campo × quota vendibile × prezzo medio ponderato tra i canali.
 // Superficie di campo = (larghezza aiuola + corridoio) × lunghezza: le rese per ettaro comprendono i passaggi.
 // Costi diretti = piantine o semi + concimi + difesa + acqua + materiali (quota dell'anno).
+// Manodopera = solo le ore degli assunti (deciso con l'utente): settimana per settimana, quelle oltre le ore coperte
+// dalle persone dell'azienda (Calendario, Ore e persone), divise tra le colture in proporzione alle ore di ognuna.
 // Margine lordo = PLV − costi diretti − manodopera. Margine netto = margine lordo − spese generali
 // (divise in proporzione ai m² di aiuola). Resa dell'ora di lavoro = (PLV − costi diretti) / ore.
 // Un anno comprende le colture che INIZIANO la raccolta in quell'anno.
@@ -19,7 +21,7 @@ import { dripOf, tl } from './calendario.js';
 import { corridor, plantsOf, plantsPerBed, shareOf, zoneOf } from './produzione.js';
 import { doseOf, product } from './concimazione.js';
 import { cropOf } from './rese.js';
-import { each, jobs, total, wkDate, wkOf } from './lavoro.js';
+import { each, jobs, lab as labSet, total, wkDate, wkOf } from './lavoro.js';
 
 const site = () => S.sites.find(x => x.id === S.site);
 const eco = () => site()?.props?.eco || {};
@@ -144,6 +146,17 @@ const harvestYear = p => (t => t ? +t.hs.slice(0, 4) : null)(tl(p));
 export const ecoYears = () => [...new Set(S.plants.map(harvestYear).filter(Boolean))].sort();
 export const FIX = ['rent', 'amm', 'ass', 'gen'];
 
+// Ore a settimana coperte dalle persone dell'azienda
+export const ownHours = () => (+labSet().ppl || 0) * (+labSet().hw || 0);
+// Ore di una riga divise per settimana: f(settimana, ore)
+function hoursBy(r, f) {
+  const sp = (a, b, tot) => { if (!tot) return; const n = Math.max(1, b - a); for (let d = a; d < a + n; d++) f(wkOf(d), tot / n); };
+  const s = dn(r.t.field), a = dn(r.t.hs), z = dn(r.t.he);
+  if (r.ph) { sp(s - 28, s, r.ph.hp); sp(s, s + 7, r.ph.hs); sp(s + 7, z, r.ph.hc); sp(a, z, r.ph.hr + r.ph.hv); }
+  else if (r.useJobs) r.jobs.forEach(j => j.h && each(j, (d, q) => f(wkOf(d), j.h[1] * q)));
+  else sp(s - 28, z, r.hours);
+}
+
 export function budget(year, sc = 'm') {
   const plants = S.plants.filter(p => harvestYear(p) === +year && +p.bed >= 1 && +p.bed <= S.cfg.beds);
   const ids = new Set(plants.map(p => p.id)), drip = {}, water = {}, real = {}, byBed = {};
@@ -159,27 +172,38 @@ export function budget(year, sc = 'm') {
   }
   const ctx = { sc, drip, water, g: {}, c: {} };
   const rows = plants.map(p => calc(p, ctx)).filter(Boolean);
+  // ore di tutto il piano per settimana: anche le colture di altri anni occupano le vostre ore
+  const cap = ownHours(), wk = new Map(), others = S.plants.filter(p => !ids.has(p.id)).map(p => calc(p, { sc, g: ctx.g, c: ctx.c })).filter(Boolean);
+  rows.concat(others).forEach(r => hoursBy(r, (i, h) => wk.set(i, (wk.get(i) || 0) + h)));
+  const wage = gen('wage').v;
+  rows.forEach(r => {
+    r.hired = 0; hoursBy(r, (i, h) => { r.hired += h * Math.max(0, 1 - cap / wk.get(i)); });
+    r.lab = r.hired * (has(wage) ? +wage : 0); r.gm = r.plv - r.direct - r.lab;
+    if (r.hired < .01) r.miss.delete('wage');
+  });
   const fixed = FIX.reduce((a, k) => a + (gen(k).v || 0), 0), m2t = rows.reduce((a, r) => a + r.m2, 0);
   rows.forEach(r => { r.fix = m2t ? fixed * r.m2 / m2t : 0; r.real = real[r.p.id] || { kg: 0, eur: 0 }; byBed[r.p.bed] = bedArea(r.p.bed); });
   const missG = FIX.filter(k => !has(gen(k).v));
   // metri di ala da posare e aiuole per numero di ali
   const ala = { m: 0, n: {} };
   for (const b in drip) { ala.m += drip[b].max * lenOf(+b); ala.n[drip[b].max] = (ala.n[drip[b].max] || 0) + 1; }
-  return { year, sc, rows, fixed, missG, orphan, ala, land: Object.values(byBed).reduce((a, x) => a + x, 0) };
+  return { year, sc, cap, rows, fixed, missG, orphan, ala, land: Object.values(byBed).reduce((a, x) => a + x, 0) };
 }
 
 // Somma di più righe. land = m² di terreno (un'aiuola con due colture conta una volta sola)
 export function sum(rows) {
-  const o = { n: rows.length, plv: 0, direct: 0, lab: 0, gm: 0, fix: 0, hours: 0, m2: 0, kg: 0, pz: 0, kgR: 0, eurR: 0, water: 0, cost: { pia: 0, conc: 0, dif: 0, acq: 0, mat: 0 }, miss: new Set() };
+  const o = { n: rows.length, plv: 0, direct: 0, lab: 0, gm: 0, fix: 0, hours: 0, hired: 0, m2: 0, kg: 0, pz: 0, kgR: 0, eurR: 0, water: 0, cost: { pia: 0, conc: 0, dif: 0, acq: 0, mat: 0 }, miss: new Set() };
   const beds = {};
   for (const r of rows) {
-    for (const k of ['plv', 'direct', 'lab', 'gm', 'fix', 'hours', 'm2', 'water']) o[k] += r[k];
+    for (const k of ['plv', 'direct', 'lab', 'gm', 'fix', 'hours', 'hired', 'm2', 'water']) o[k] += r[k];
     for (const k in o.cost) o.cost[k] += r.cost[k];
     o[r.u] += r.kg; o.kgR += r.real.kg; o.eurR += r.real.eur; r.miss.forEach(m => o.miss.add(m));
     beds[r.p.bed] = bedArea(r.p.bed);
   }
   o.land = Object.values(beds).reduce((a, x) => a + x, 0);
   o.net = o.gm - o.fix;
+  o.own = o.hours - o.hired;
+  o.perOwn = o.own >= 1 ? o.net / o.own : null; // quanto resta per ogni ora di lavoro vostra
   o.gmM2 = o.land ? o.gm / o.land : null;
   o.perH = o.hours ? (o.plv - o.direct) / o.hours : null;
   const q = o.kg && !o.pz ? o.kg : !o.kg && o.pz ? o.pz : 0; // il pareggio ha senso solo con una sola unità
@@ -208,10 +232,8 @@ export function weeks(rows) {
     for (let d = a; d < a + n; d++) { const i = Math.floor((d + 3) / 7); const o = w.get(i) || w.set(i, { h: 0, e: 0 }).get(i); o[k] += q; }
   };
   for (const r of rows) {
-    const f = dn(r.t.field), a = dn(r.t.hs), z = dn(r.t.he);
-    if (r.ph) { spread(f - 28, f, r.ph.hp, 'h'); spread(f, f + 7, r.ph.hs, 'h'); spread(f + 7, z, r.ph.hc, 'h'); spread(a, z, r.ph.hr + r.ph.hv, 'h'); }
-    else if (r.useJobs) r.jobs.forEach(j => j.h && each(j, (d, q) => { const i = wkOf(d); (w.get(i) || w.set(i, { h: 0, e: 0 }).get(i)).h += j.h[1] * q; }));
-    else spread(f - 28, z, r.hours, 'h');
+    hoursBy(r, (i, h) => { (w.get(i) || w.set(i, { h: 0, e: 0 }).get(i)).h += h; });
+    const a = dn(r.t.hs), z = dn(r.t.he);
     spread(a, z, r.plv, 'e');
   }
   if (!w.size) return [];
